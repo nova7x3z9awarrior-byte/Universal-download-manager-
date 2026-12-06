@@ -36,7 +36,17 @@ data class DownloadTaskEntity(
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val completedAt: Long? = null,
-    val retryCount: Int = 0
+    val retryCount: Int = 0,
+    val basicAuthHeader: String? = null,
+    val isHiddenVault: Boolean = false,
+    val md5Checksum: String? = null,
+    val scheduledAt: Long? = null,
+    val convertTsToMp4Aac: Boolean = true,
+    val sourcePageUrl: String = "",
+    val refererUrl: String? = null,
+    val customHeadersJson: String? = null,
+    val parallelSegmentsOverride: Int? = null,
+    val maxRetriesOverride: Int? = null
 )
 
 @Entity(
@@ -131,7 +141,7 @@ data class WebsiteExceptionEntity(
     @PrimaryKey val domain: String,
     val allowAds: Boolean = false,
     val disableAdBlocking: Boolean = false,
-    val javascriptOverride: Boolean? = null, // null = inherit global, true = force allow, false = force block
+    val javascriptOverride: Boolean? = null,
     val allowThirdPartyScripts: Boolean? = null,
     val updatedAt: Long = System.currentTimeMillis()
 )

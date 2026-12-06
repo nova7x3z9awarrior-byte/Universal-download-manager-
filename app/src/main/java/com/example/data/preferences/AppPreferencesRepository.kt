@@ -23,14 +23,25 @@ data class AppSettings(
     val wifiOnlyDownloads: Boolean = false,
     val autoRetryOnNetworkRestore: Boolean = true,
     val customDownloadTreeUri: String? = null,
-    val customDownloadDirLabel: String = "App Downloads",
+    val customDownloadDirLabel: String = "UDM Downloads",
     val exportToMediaStore: Boolean = true,
+    val speedLimitKbps: Int = 0, // 0 = unlimited
+    val proxyEnabled: Boolean = false,
+    val proxyHost: String = "",
+    val proxyPort: Int = 8080,
+    val proxyType: String = "HTTP", // HTTP or SOCKS
+    val clipboardDetectionEnabled: Boolean = true,
+    val hiddenFolderEnabled: Boolean = false,
+    val convertTsToMp4AacDefault: Boolean = true,
 
     // Browser General
     val searchEngine: SearchEngine = SearchEngine.DUCKDUCKGO,
     val homepageUrl: String = "https://duckduckgo.com",
     val defaultDesktopMode: Boolean = false,
     val restoreTabsOnStartup: Boolean = true,
+    val rememberTabsOnExit: Boolean = true,
+    val popupAlertEnabled: Boolean = true,
+    val menuOrderCsv: String = "",
 
     // Ad Blocking
     val adBlockEnabled: Boolean = true,
@@ -73,11 +84,22 @@ class AppPreferencesRepository(private val context: Context) {
         val CUSTOM_TREE_URI = stringPreferencesKey("custom_tree_uri")
         val CUSTOM_DIR_LABEL = stringPreferencesKey("custom_dir_label")
         val EXPORT_MEDIASTORE = booleanPreferencesKey("export_mediastore")
+        val SPEED_LIMIT_KBPS = intPreferencesKey("speed_limit_kbps")
+        val PROXY_ENABLED = booleanPreferencesKey("proxy_enabled")
+        val PROXY_HOST = stringPreferencesKey("proxy_host")
+        val PROXY_PORT = intPreferencesKey("proxy_port")
+        val PROXY_TYPE = stringPreferencesKey("proxy_type")
+        val CLIPBOARD_DETECTION = booleanPreferencesKey("clipboard_detection_enabled")
+        val HIDDEN_FOLDER_ENABLED = booleanPreferencesKey("hidden_folder_enabled")
+        val CONVERT_TS_DEFAULT = booleanPreferencesKey("convert_ts_mp4_aac_default")
 
         val SEARCH_ENGINE = stringPreferencesKey("search_engine")
         val HOMEPAGE_URL = stringPreferencesKey("homepage_url")
         val DEFAULT_DESKTOP = booleanPreferencesKey("default_desktop_mode")
         val RESTORE_TABS = booleanPreferencesKey("restore_tabs")
+        val REMEMBER_TABS_EXIT = booleanPreferencesKey("remember_tabs_on_exit")
+        val POPUP_ALERT_ENABLED = booleanPreferencesKey("popup_alert_enabled")
+        val MENU_ORDER_CSV = stringPreferencesKey("browser_menu_order_csv")
 
         val ADBLOCK_ENABLED = booleanPreferencesKey("adblock_enabled")
         val BLOCK_AD_DOMAINS = booleanPreferencesKey("block_ad_domains")
@@ -107,15 +129,23 @@ class AppPreferencesRepository(private val context: Context) {
         val DO_NOT_TRACK = booleanPreferencesKey("send_do_not_track")
     }
 
-    val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
-        AppSettings(
+    private fun decodeSettings(prefs: Preferences): AppSettings {
+        return AppSettings(
             maxConcurrentDownloads = (prefs[Keys.MAX_CONCURRENT] ?: 3).coerceIn(1, 5),
             parallelSegments = (prefs[Keys.PARALLEL_SEGMENTS] ?: 3).coerceIn(1, 4),
             wifiOnlyDownloads = prefs[Keys.WIFI_ONLY] ?: false,
             autoRetryOnNetworkRestore = prefs[Keys.AUTO_RETRY] ?: true,
             customDownloadTreeUri = prefs[Keys.CUSTOM_TREE_URI],
-            customDownloadDirLabel = prefs[Keys.CUSTOM_DIR_LABEL] ?: "App Downloads",
+            customDownloadDirLabel = prefs[Keys.CUSTOM_DIR_LABEL] ?: "UDM Downloads",
             exportToMediaStore = prefs[Keys.EXPORT_MEDIASTORE] ?: true,
+            speedLimitKbps = (prefs[Keys.SPEED_LIMIT_KBPS] ?: 0).coerceAtLeast(0),
+            proxyEnabled = prefs[Keys.PROXY_ENABLED] ?: false,
+            proxyHost = prefs[Keys.PROXY_HOST] ?: "",
+            proxyPort = (prefs[Keys.PROXY_PORT] ?: 8080).coerceIn(1, 65535),
+            proxyType = prefs[Keys.PROXY_TYPE] ?: "HTTP",
+            clipboardDetectionEnabled = prefs[Keys.CLIPBOARD_DETECTION] ?: true,
+            hiddenFolderEnabled = prefs[Keys.HIDDEN_FOLDER_ENABLED] ?: false,
+            convertTsToMp4AacDefault = prefs[Keys.CONVERT_TS_DEFAULT] ?: true,
 
             searchEngine = prefs[Keys.SEARCH_ENGINE]?.let {
                 runCatching { SearchEngine.valueOf(it) }.getOrNull()
@@ -123,6 +153,9 @@ class AppPreferencesRepository(private val context: Context) {
             homepageUrl = prefs[Keys.HOMEPAGE_URL] ?: "https://duckduckgo.com",
             defaultDesktopMode = prefs[Keys.DEFAULT_DESKTOP] ?: false,
             restoreTabsOnStartup = prefs[Keys.RESTORE_TABS] ?: true,
+            rememberTabsOnExit = prefs[Keys.REMEMBER_TABS_EXIT] ?: true,
+            popupAlertEnabled = prefs[Keys.POPUP_ALERT_ENABLED] ?: true,
+            menuOrderCsv = prefs[Keys.MENU_ORDER_CSV] ?: "",
 
             adBlockEnabled = prefs[Keys.ADBLOCK_ENABLED] ?: true,
             blockAdDomains = prefs[Keys.BLOCK_AD_DOMAINS] ?: true,
@@ -155,48 +188,11 @@ class AppPreferencesRepository(private val context: Context) {
         )
     }
 
+    val settings: Flow<AppSettings> = context.dataStore.data.map(::decodeSettings)
+
     suspend fun update(block: (AppSettings) -> AppSettings) {
         context.dataStore.edit { prefs ->
-            val current = AppSettings(
-                maxConcurrentDownloads = (prefs[Keys.MAX_CONCURRENT] ?: 3).coerceIn(1, 5),
-                parallelSegments = (prefs[Keys.PARALLEL_SEGMENTS] ?: 3).coerceIn(1, 4),
-                wifiOnlyDownloads = prefs[Keys.WIFI_ONLY] ?: false,
-                autoRetryOnNetworkRestore = prefs[Keys.AUTO_RETRY] ?: true,
-                customDownloadTreeUri = prefs[Keys.CUSTOM_TREE_URI],
-                customDownloadDirLabel = prefs[Keys.CUSTOM_DIR_LABEL] ?: "App Downloads",
-                exportToMediaStore = prefs[Keys.EXPORT_MEDIASTORE] ?: true,
-                searchEngine = prefs[Keys.SEARCH_ENGINE]?.let {
-                    runCatching { SearchEngine.valueOf(it) }.getOrNull()
-                } ?: SearchEngine.DUCKDUCKGO,
-                homepageUrl = prefs[Keys.HOMEPAGE_URL] ?: "https://duckduckgo.com",
-                defaultDesktopMode = prefs[Keys.DEFAULT_DESKTOP] ?: false,
-                restoreTabsOnStartup = prefs[Keys.RESTORE_TABS] ?: true,
-                adBlockEnabled = prefs[Keys.ADBLOCK_ENABLED] ?: true,
-                blockAdDomains = prefs[Keys.BLOCK_AD_DOMAINS] ?: true,
-                blockTrackingDomains = prefs[Keys.BLOCK_TRACKING_DOMAINS] ?: true,
-                blockAnalyticsDomains = prefs[Keys.BLOCK_ANALYTICS] ?: true,
-                blockPopupWindows = prefs[Keys.BLOCK_POPUPS] ?: true,
-                blockMaliciousAdDomains = prefs[Keys.BLOCK_MALICIOUS_ADS] ?: true,
-                filterListsEnabled = prefs[Keys.FILTER_LISTS_ENABLED] ?: true,
-                autoUpdateFilterLists = prefs[Keys.AUTO_UPDATE_FILTERS] ?: false,
-                filterListVersion = prefs[Keys.FILTER_LIST_VERSION] ?: "2026.12.1",
-                filterListLastUpdated = prefs[Keys.FILTER_LIST_UPDATED] ?: 0L,
-                scriptBlockingMode = prefs[Keys.SCRIPT_MODE]?.let {
-                    runCatching { ScriptBlockingMode.valueOf(it) }.getOrNull()
-                } ?: ScriptBlockingMode.NORMAL,
-                javascriptEnabled = prefs[Keys.JS_ENABLED] ?: true,
-                blockThirdPartyScripts = prefs[Keys.BLOCK_3P_SCRIPTS] ?: false,
-                blockTrackingScripts = prefs[Keys.BLOCK_TRACKING_SCRIPTS] ?: true,
-                blockAdvertisingScripts = prefs[Keys.BLOCK_AD_SCRIPTS] ?: true,
-                restrictThirdPartyResources = prefs[Keys.RESTRICT_3P_RESOURCES] ?: false,
-                videoDetectionEnabled = prefs[Keys.VIDEO_DETECTION] ?: true,
-                showDownloadIndicator = prefs[Keys.SHOW_DL_INDICATOR] ?: true,
-                autoShowMediaPanel = prefs[Keys.AUTO_SHOW_MEDIA_PANEL] ?: false,
-                ignoreSmallMediaResources = prefs[Keys.IGNORE_SMALL_MEDIA] ?: true,
-                deduplicateMedia = prefs[Keys.DEDUP_MEDIA] ?: true,
-                privateBrowsingDefault = prefs[Keys.PRIVATE_DEFAULT] ?: false,
-                sendDoNotTrack = prefs[Keys.DO_NOT_TRACK] ?: true
-            )
+            val current = decodeSettings(prefs)
             val next = block(current)
             prefs[Keys.MAX_CONCURRENT] = next.maxConcurrentDownloads.coerceIn(1, 5)
             prefs[Keys.PARALLEL_SEGMENTS] = next.parallelSegments.coerceIn(1, 4)
@@ -209,11 +205,22 @@ class AppPreferencesRepository(private val context: Context) {
             }
             prefs[Keys.CUSTOM_DIR_LABEL] = next.customDownloadDirLabel
             prefs[Keys.EXPORT_MEDIASTORE] = next.exportToMediaStore
+            prefs[Keys.SPEED_LIMIT_KBPS] = next.speedLimitKbps.coerceAtLeast(0)
+            prefs[Keys.PROXY_ENABLED] = next.proxyEnabled
+            prefs[Keys.PROXY_HOST] = next.proxyHost
+            prefs[Keys.PROXY_PORT] = next.proxyPort.coerceIn(1, 65535)
+            prefs[Keys.PROXY_TYPE] = next.proxyType
+            prefs[Keys.CLIPBOARD_DETECTION] = next.clipboardDetectionEnabled
+            prefs[Keys.HIDDEN_FOLDER_ENABLED] = next.hiddenFolderEnabled
+            prefs[Keys.CONVERT_TS_DEFAULT] = next.convertTsToMp4AacDefault
 
             prefs[Keys.SEARCH_ENGINE] = next.searchEngine.name
             prefs[Keys.HOMEPAGE_URL] = next.homepageUrl
             prefs[Keys.DEFAULT_DESKTOP] = next.defaultDesktopMode
             prefs[Keys.RESTORE_TABS] = next.restoreTabsOnStartup
+            prefs[Keys.REMEMBER_TABS_EXIT] = next.rememberTabsOnExit
+            prefs[Keys.POPUP_ALERT_ENABLED] = next.popupAlertEnabled
+            prefs[Keys.MENU_ORDER_CSV] = next.menuOrderCsv
 
             prefs[Keys.ADBLOCK_ENABLED] = next.adBlockEnabled
             prefs[Keys.BLOCK_AD_DOMAINS] = next.blockAdDomains

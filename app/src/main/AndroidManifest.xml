@@ -17,7 +17,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.UniversalDownloader"
+        android:theme="@style/Theme.UDM"
         android:usesCleartextTraffic="false">
 
         <activity
@@ -25,7 +25,7 @@
             android:exported="true"
             android:label="@string/app_name"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.UniversalDownloader"
+            android:theme="@style/Theme.UDM"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -38,7 +38,7 @@
             android:exported="true"
             android:label="@string/quick_download_label"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.UniversalDownloader"
+            android:theme="@style/Theme.UDM"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />

@@ -24,11 +24,11 @@ enum class FileCategory(val label: String) {
     ALL("All"),
     DOWNLOADS("Downloads"),
     VIDEOS("Videos"),
-    AUDIO("Audio"),
+    AUDIO("Music"),
     IMAGES("Images"),
     DOCUMENTS("Documents"),
     ARCHIVES("Archives"),
-    OTHER("Other")
+    OTHER("Other files")
 }
 
 data class ManagedFileItem(
@@ -40,12 +40,14 @@ data class ManagedFileItem(
     val lastModified: Long,
     val category: FileCategory,
     val isDirectory: Boolean,
+    val isHiddenVault: Boolean = false,
     val sourceTask: DownloadTaskEntity? = null
 )
 
 data class FilePropertiesDetail(
     val file: ManagedFileItem,
-    val mediaInspection: MediaInspectionResult? = null
+    val mediaInspection: MediaInspectionResult? = null,
+    val md5Checksum: String? = null
 )
 
 class FileManagerRepository(
@@ -56,42 +58,59 @@ class FileManagerRepository(
 ) {
     fun getRootDirectory(): File = downloadEngine.getDownloadsDirectory()
 
-    suspend fun listFiles(directory: File = getRootDirectory()): List<ManagedFileItem> =
-        withContext(Dispatchers.IO) {
-            if (!directory.exists()) directory.mkdirs()
-            val tasksByPath = taskDao.observeAll().first().associateBy { it.destinationPath }
-            val files = directory.listFiles().orEmpty()
-                .filter { f ->
-                    !f.name.contains(".part") &&
-                        !f.name.endsWith("_video.tmp") &&
-                        !f.name.endsWith("_audio.tmp")
-                }
+    fun getHiddenVaultDirectory(): File = downloadEngine.getHiddenVaultDirectory()
 
-            files.map { file ->
-                val ext = file.extension.lowercase()
-                val mime = if (file.isDirectory) {
-                    "inode/directory"
-                } else {
-                    MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
-                        ?: tasksByPath[file.absolutePath]?.mimeType
-                        ?: "application/octet-stream"
-                }
-                ManagedFileItem(
-                    path = file.absolutePath,
-                    name = file.name,
-                    extension = ext,
-                    mimeType = mime,
-                    sizeBytes = if (file.isDirectory) 0L else file.length(),
-                    lastModified = file.lastModified(),
-                    category = categorize(ext, mime, file.parentFile?.absolutePath == getRootDirectory().absolutePath),
-                    isDirectory = file.isDirectory,
-                    sourceTask = tasksByPath[file.absolutePath]
-                )
+    suspend fun listFiles(
+        directory: File = getRootDirectory(),
+        includeHiddenVault: Boolean = false
+    ): List<ManagedFileItem> = withContext(Dispatchers.IO) {
+        if (!directory.exists()) directory.mkdirs()
+        val tasksByPath = taskDao.observeAll().first().associateBy { it.destinationPath }
+        val dirsToScan = buildList {
+            add(directory to false)
+            if (includeHiddenVault && directory.absolutePath == getRootDirectory().absolutePath) {
+                val vault = getHiddenVaultDirectory()
+                if (vault.exists()) add(vault to true)
             }
         }
 
-    fun observeFiles(): Flow<List<ManagedFileItem>> = flow {
-        emit(listFiles())
+        dirsToScan.flatMap { (dir, isVault) ->
+            dir.listFiles().orEmpty()
+                .filter { f ->
+                    !f.name.contains(".part") &&
+                        !f.name.endsWith("_video.tmp") &&
+                        !f.name.endsWith("_audio.tmp") &&
+                        !f.name.endsWith(".seg") &&
+                        !f.name.contains("_hls_") &&
+                        f.name != ".nomedia"
+                }
+                .map { file ->
+                    val ext = file.extension.lowercase()
+                    val mime = if (file.isDirectory) {
+                        "inode/directory"
+                    } else {
+                        MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
+                            ?: tasksByPath[file.absolutePath]?.mimeType
+                            ?: "application/octet-stream"
+                    }
+                    ManagedFileItem(
+                        path = file.absolutePath,
+                        name = file.name,
+                        extension = ext,
+                        mimeType = mime,
+                        sizeBytes = if (file.isDirectory) 0L else file.length(),
+                        lastModified = file.lastModified(),
+                        category = categorize(ext, mime, file.parentFile?.absolutePath == getRootDirectory().absolutePath),
+                        isDirectory = file.isDirectory,
+                        isHiddenVault = isVault || tasksByPath[file.absolutePath]?.isHiddenVault == true,
+                        sourceTask = tasksByPath[file.absolutePath]
+                    )
+                }
+        }
+    }
+
+    fun observeFiles(includeHiddenVault: Boolean = false): Flow<List<ManagedFileItem>> = flow {
+        emit(listFiles(includeHiddenVault = includeHiddenVault))
     }
 
     suspend fun getFileProperties(path: String): FilePropertiesDetail? = withContext(Dispatchers.IO) {
@@ -102,6 +121,7 @@ class FileManagerRepository(
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext)
             ?: tasksByPath[file.absolutePath]?.mimeType
             ?: "application/octet-stream"
+        val task = tasksByPath[file.absolutePath]
         val item = ManagedFileItem(
             path = file.absolutePath,
             name = file.name,
@@ -111,12 +131,16 @@ class FileManagerRepository(
             lastModified = file.lastModified(),
             category = categorize(ext, mime, true),
             isDirectory = file.isDirectory,
-            sourceTask = tasksByPath[file.absolutePath]
+            isHiddenVault = task?.isHiddenVault == true,
+            sourceTask = task
         )
         val inspection = if (!file.isDirectory && (mime.startsWith("video/") || mime.startsWith("audio/"))) {
             mediaProcessor.inspectMedia(file)
         } else null
-        FilePropertiesDetail(item, inspection)
+        val md5 = if (!file.isDirectory) {
+            task?.md5Checksum ?: mediaProcessor.computeMd5(file)
+        } else null
+        FilePropertiesDetail(item, inspection, md5)
     }
 
     suspend fun renameFile(path: String, newName: String): Result<File> = withContext(Dispatchers.IO) {
@@ -204,6 +228,15 @@ class FileManagerRepository(
             }
         }
 
+    fun exportLinksToText(urls: List<String>): String {
+        return urls.distinct().joinToString("\n")
+    }
+
+    fun importLinksFromText(raw: String): List<String> {
+        val urlRegex = Regex("""https?://[^\s"'<>]+""", RegexOption.IGNORE_CASE)
+        return urlRegex.findAll(raw).map { it.value.trim() }.distinct().toList()
+    }
+
     fun getContentUri(file: File): Uri {
         return FileProvider.getUriForFile(
             context,
@@ -261,7 +294,7 @@ class FileManagerRepository(
 
     private fun categorize(ext: String, mime: String, isDownloadRoot: Boolean): FileCategory {
         return when {
-            mime.startsWith("video/") || ext in setOf("mp4", "mkv", "webm", "mov", "m4v", "avi") -> FileCategory.VIDEOS
+            mime.startsWith("video/") || ext in setOf("mp4", "mkv", "webm", "mov", "m4v", "avi", "ts") -> FileCategory.VIDEOS
             mime.startsWith("audio/") || ext in setOf("mp3", "m4a", "aac", "wav", "ogg", "flac") -> FileCategory.AUDIO
             mime.startsWith("image/") || ext in setOf("jpg", "jpeg", "png", "webp", "gif", "svg") -> FileCategory.IMAGES
             mime.startsWith("text/") || ext in setOf("pdf", "doc", "docx", "txt", "srt", "vtt", "csv", "json", "md") -> FileCategory.DOCUMENTS

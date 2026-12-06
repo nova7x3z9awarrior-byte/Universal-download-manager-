@@ -11,29 +11,29 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-private val AmoledColorScheme = darkColorScheme(
+private val UdmEmbossedColorScheme = darkColorScheme(
     primary = AmberPrimary,
-    onPrimary = AmoledBlack,
+    onPrimary = UdmBgMain,
     primaryContainer = AmberContainer,
     onPrimaryContainer = AmberPrimary,
     secondary = AmberMuted,
-    onSecondary = AmoledBlack,
-    secondaryContainer = CharcoalElevated,
+    onSecondary = UdmBgMain,
+    secondaryContainer = UdmSurfaceRaised,
     onSecondaryContainer = TextPrimary,
     tertiary = SuccessGreen,
-    onTertiary = AmoledBlack,
+    onTertiary = UdmBgMain,
     tertiaryContainer = SuccessContainer,
     onTertiaryContainer = SuccessGreen,
-    background = AmoledBlack,
+    background = UdmBgMain,
     onBackground = TextPrimary,
-    surface = GraphiteSurface,
+    surface = UdmSurfaceRaised,
     onSurface = TextPrimary,
-    surfaceVariant = CharcoalElevated,
+    surfaceVariant = UdmSurfaceElevated,
     onSurfaceVariant = TextSecondary,
-    surfaceContainerLowest = AmoledBlack,
-    surfaceContainerLow = CharcoalDark,
-    surfaceContainer = GraphiteSurface,
-    surfaceContainerHigh = CharcoalElevated,
+    surfaceContainerLowest = UdmSurfaceRecessed,
+    surfaceContainerLow = UdmBgSecondary,
+    surfaceContainer = UdmSurfaceRaised,
+    surfaceContainerHigh = UdmSurfaceElevated,
     surfaceContainerHighest = CharcoalSubtle,
     outline = HairlineBorder,
     outlineVariant = SubtleDivider,
@@ -46,13 +46,13 @@ private val AmoledColorScheme = darkColorScheme(
 val AppShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
     small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp)
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(20.dp)
 )
 
 @Composable
-fun UniversalDownloaderTheme(
+fun UdmTheme(
     content: @Composable () -> Unit
 ) {
     val view = LocalView.current
@@ -69,7 +69,7 @@ fun UniversalDownloaderTheme(
     }
 
     MaterialTheme(
-        colorScheme = AmoledColorScheme,
+        colorScheme = UdmEmbossedColorScheme,
         typography = AppTypography,
         shapes = AppShapes,
         content = content

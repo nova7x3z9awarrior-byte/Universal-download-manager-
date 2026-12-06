@@ -169,6 +169,15 @@ fun BrowserSettingsScreen(
                                 scope.launch { container.preferencesRepository.update { it.copy(restoreTabsOnStartup = v) } }
                             }
                         )
+                        HorizontalDivider(color = SubtleDivider)
+                        SettingsToggleRow(
+                            title = "Remember Tabs on Exit",
+                            subtitle = "Save open public tabs as lazy tabs when exiting UDM Browser.",
+                            checked = settings.rememberTabsOnExit,
+                            onCheckedChange = { v ->
+                                scope.launch { container.preferencesRepository.update { it.copy(rememberTabsOnExit = v) } }
+                            }
+                        )
                     }
                 }
             }
@@ -213,6 +222,14 @@ fun BrowserSettingsScreen(
                             enabled = settings.adBlockEnabled,
                             onCheckedChange = { v ->
                                 scope.launch { container.preferencesRepository.update { it.copy(blockPopupWindows = v) } }
+                            }
+                        )
+                        SettingsToggleRow(
+                            title = "POPUP ALERT! Prompt",
+                            subtitle = "Ask before opening unsolicited popups or cross-domain redirects.",
+                            checked = settings.popupAlertEnabled,
+                            onCheckedChange = { v ->
+                                scope.launch { container.preferencesRepository.update { it.copy(popupAlertEnabled = v) } }
                             }
                         )
                         HorizontalDivider(color = SubtleDivider)

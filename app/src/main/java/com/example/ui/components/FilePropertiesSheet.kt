@@ -1,5 +1,8 @@
 package com.example.ui.components
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
@@ -44,20 +47,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.files.FileManagerRepository
 import com.example.files.FilePropertiesDetail
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.AmoledBlack
-import com.example.ui.theme.CharcoalElevated
+import com.example.ui.theme.EmbossedBorder
+import com.example.ui.theme.EmbossedDivider
+import com.example.ui.theme.EmbossedRaised
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.GraphiteSurface
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoLabelStyle
-import com.example.ui.theme.SubtleDivider
+import com.example.ui.theme.SecondaryBackground
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -83,12 +85,12 @@ fun FilePropertiesSheetContent(
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
 
     var showRenameDialog by remember { mutableStateOf(false) }
-    var showFolderAction by remember { mutableStateOf<String?>(null) } // "move" or "copy"
+    var showFolderAction by remember { mutableStateOf<String?>(null) }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(GraphiteSurface)
+            .background(SecondaryBackground)
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
@@ -107,7 +109,7 @@ fun FilePropertiesSheetContent(
             }
         }
 
-        HorizontalDivider(color = SubtleDivider, modifier = Modifier.padding(vertical = 8.dp))
+        HorizontalDivider(color = EmbossedDivider, modifier = Modifier.padding(vertical = 8.dp))
 
         Column(
             modifier = Modifier
@@ -120,11 +122,30 @@ fun FilePropertiesSheetContent(
             PropertyRow("Extension", item.extension.ifBlank { "None" }.uppercase())
             PropertyRow("MIME Type", item.mimeType)
             PropertyRow("File Size", "${UrlValidator.formatBytes(item.sizeBytes)} (${item.sizeBytes} bytes)")
+            PropertyRow("Storage", if (item.isHiddenVault) "Private UDM Vault" else "Downloads")
             PropertyRow("Location", item.path, mono = true)
             PropertyRow("Modified Date", dateFormat.format(Date(item.lastModified)))
+            if (!detail.md5Checksum.isNullOrBlank()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        PropertyRow("MD5 Checksum", detail.md5Checksum, mono = true)
+                    }
+                    IconButton(onClick = {
+                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        cm?.setPrimaryClip(ClipData.newPlainText("MD5", detail.md5Checksum))
+                        Toast.makeText(context, "MD5 copied.", Toast.LENGTH_SHORT).show()
+                    }) {
+                        Icon(Icons.Outlined.ContentCopy, "Copy MD5", tint = AmberPrimary, modifier = Modifier.size(18.dp))
+                    }
+                }
+            }
             if (task != null) {
                 PropertyRow("Created Date", dateFormat.format(Date(task.createdAt)))
-                PropertyRow("Source Platform", task.platform)
+                PropertyRow("Source", task.platform)
                 PropertyRow("Original URL", task.url, mono = true)
                 task.completedAt?.let {
                     PropertyRow("Download Date", dateFormat.format(Date(it)))
@@ -153,10 +174,9 @@ fun FilePropertiesSheetContent(
         }
 
         Spacer(Modifier.height(14.dp))
-        HorizontalDivider(color = SubtleDivider)
+        HorizontalDivider(color = EmbossedDivider)
         Spacer(Modifier.height(12.dp))
 
-        // Primary actions: Open & Share
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -172,7 +192,7 @@ fun FilePropertiesSheetContent(
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = AmoledBlack),
+                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f).height(46.dp)
             ) {
@@ -189,7 +209,7 @@ fun FilePropertiesSheetContent(
                         context.startActivity(Intent.createChooser(shareIntent, "Share ${item.name}"))
                     }
                 },
-                border = BorderStroke(1.dp, HairlineBorder),
+                border = BorderStroke(1.dp, EmbossedBorder),
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.weight(1f).height(46.dp)
             ) {
@@ -201,7 +221,6 @@ fun FilePropertiesSheetContent(
 
         Spacer(Modifier.height(8.dp))
 
-        // Secondary actions: Rename, Move, Copy, Delete
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween
@@ -233,7 +252,7 @@ fun FilePropertiesSheetContent(
         var newName by remember { mutableStateOf(item.name) }
         AlertDialog(
             onDismissRequest = { showRenameDialog = false },
-            containerColor = CharcoalElevated,
+            containerColor = EmbossedRaised,
             title = { Text("Rename File", color = TextPrimary) },
             text = {
                 OutlinedTextField(
@@ -251,7 +270,7 @@ fun FilePropertiesSheetContent(
                             showRenameDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = AmoledBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black)
                 ) {
                     Text("Save")
                 }
@@ -268,7 +287,7 @@ fun FilePropertiesSheetContent(
         var folderName by remember { mutableStateOf("Archive") }
         AlertDialog(
             onDismissRequest = { showFolderAction = null },
-            containerColor = CharcoalElevated,
+            containerColor = EmbossedRaised,
             title = {
                 Text(
                     text = if (action == "move") "Move to Subfolder" else "Copy to Subfolder",
@@ -292,7 +311,7 @@ fun FilePropertiesSheetContent(
                             showFolderAction = null
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = AmoledBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black)
                 ) {
                     Text(if (action == "move") "Move" else "Copy")
                 }

@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -15,6 +16,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,12 +26,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Folder
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
@@ -49,8 +49,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -64,6 +66,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.domain.model.DownloadStatus
 import com.example.ui.browser.AdBlockSettingsScreen
 import com.example.ui.browser.BrowserScreen
 import com.example.ui.browser.BrowserSettingsScreen
@@ -73,19 +76,17 @@ import com.example.ui.downloads.DownloadsScreen
 import com.example.ui.downloads.DownloadsViewModel
 import com.example.ui.files.FilesScreen
 import com.example.ui.files.FilesViewModel
-import com.example.ui.home.HomeScreen
-import com.example.ui.home.HomeViewModel
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.AmoledBlack
-import com.example.ui.theme.CharcoalDark
-import com.example.ui.theme.SubtleDivider
+import com.example.ui.theme.EmbossedDivider
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.SecondaryBackground
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.UniversalDownloaderTheme
+import com.example.ui.theme.UdmTheme
+import kotlinx.coroutines.flow.map
 import kotlinx.serialization.Serializable
 
-@Serializable data object HomeRoute
 @Serializable data object BrowserRoute
 @Serializable data object DownloadsRoute
 @Serializable data object FilesRoute
@@ -115,9 +116,9 @@ class MainActivity : ComponentActivity() {
         val container = (application as UniversalDownloaderApp).container
 
         setContent {
-            UniversalDownloaderTheme {
+            UdmTheme {
                 RequestNotificationPermissionIfNeeded()
-                UniversalDownloaderRoot(
+                UdmRoot(
                     container = container,
                     pendingTab = pendingTab,
                     pendingBrowserUrl = pendingBrowserUrl,
@@ -164,23 +165,32 @@ private fun RequestNotificationPermissionIfNeeded() {
 }
 
 @Composable
-private fun UniversalDownloaderRoot(
+private fun UdmRoot(
     container: AppContainer,
     pendingTab: String?,
     pendingBrowserUrl: String?,
     onConsumePendingTab: () -> Unit,
     onConsumePendingBrowserUrl: () -> Unit
 ) {
+    val context = LocalContext.current
     val navController = rememberNavController()
-    val homeViewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory(container))
     val browserViewModel: BrowserViewModel = viewModel(factory = BrowserViewModel.Factory(container))
     val downloadsViewModel: DownloadsViewModel = viewModel(factory = DownloadsViewModel.Factory(container))
     val filesViewModel: FilesViewModel = viewModel(factory = FilesViewModel.Factory(container))
 
-    val activeDownloadCount by homeViewModel.activeDownloadCount.collectAsStateWithLifecycle()
+    val activeDownloadFlow = remember(container) {
+        container.downloadEngine.observeTasks().map { list ->
+            list.count {
+                it.status == DownloadStatus.DOWNLOADING ||
+                    it.status == DownloadStatus.QUEUED ||
+                    it.status == DownloadStatus.PROCESSING ||
+                    it.status == DownloadStatus.ANALYZING
+            }
+        }
+    }
+    val activeDownloadCount by activeDownloadFlow.collectAsStateWithLifecycle(initialValue = 0)
 
     val destinations = listOf(
-        TopDestination(HomeRoute, "Home", Icons.Filled.Home, Icons.Outlined.Home, "nav_home"),
         TopDestination(BrowserRoute, "Browser", Icons.Filled.Public, Icons.Outlined.Public, "nav_browser"),
         TopDestination(DownloadsRoute, "Downloads", Icons.Filled.Download, Icons.Outlined.Download, "nav_downloads"),
         TopDestination(FilesRoute, "Files", Icons.Filled.Folder, Icons.Outlined.Folder, "nav_files"),
@@ -190,8 +200,7 @@ private fun UniversalDownloaderRoot(
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination
     val showTopLevelNav = currentDestination?.let { dest ->
-        dest.hasRoute(HomeRoute::class) ||
-            dest.hasRoute(BrowserRoute::class) ||
+        dest.hasRoute(BrowserRoute::class) ||
             dest.hasRoute(DownloadsRoute::class) ||
             dest.hasRoute(FilesRoute::class) ||
             dest.hasRoute(SettingsRoute::class)
@@ -223,19 +232,19 @@ private fun UniversalDownloaderRoot(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
+            .background(PrimaryBackground)
     ) {
         val useRail = maxWidth >= 700.dp
 
         Scaffold(
-            containerColor = AmoledBlack,
+            containerColor = PrimaryBackground,
             contentWindowInsets = WindowInsets.safeDrawing,
             bottomBar = {
                 if (showTopLevelNav && !useRail) {
-                    androidx.compose.foundation.layout.Column {
-                        HorizontalDivider(color = SubtleDivider)
+                    Column {
+                        HorizontalDivider(color = EmbossedDivider)
                         NavigationBar(
-                            containerColor = CharcoalDark,
+                            containerColor = SecondaryBackground,
                             tonalElevation = 0.dp,
                             modifier = Modifier.navigationBarsPadding()
                         ) {
@@ -249,7 +258,7 @@ private fun UniversalDownloaderRoot(
                                         if (dest.route == DownloadsRoute && activeDownloadCount > 0) {
                                             BadgedBox(
                                                 badge = {
-                                                    Badge(containerColor = AmberPrimary, contentColor = AmoledBlack) {
+                                                    Badge(containerColor = AmberPrimary, contentColor = Color.Black) {
                                                         Text(activeDownloadCount.toString())
                                                     }
                                                 }
@@ -288,7 +297,7 @@ private fun UniversalDownloaderRoot(
             ) {
                 if (showTopLevelNav && useRail) {
                     NavigationRail(
-                        containerColor = CharcoalDark
+                        containerColor = SecondaryBackground
                     ) {
                         destinations.forEach { dest ->
                             val selected = currentDestination?.hasRoute(dest.route::class) == true
@@ -316,37 +325,37 @@ private fun UniversalDownloaderRoot(
 
                 NavHost(
                     navController = navController,
-                    startDestination = HomeRoute,
-                    enterTransition = { fadeIn(tween(160)) },
-                    exitTransition = { fadeOut(tween(140)) },
+                    startDestination = BrowserRoute,
+                    enterTransition = { fadeIn(tween(150)) },
+                    exitTransition = { fadeOut(tween(120)) },
                     modifier = Modifier.weight(1f)
                 ) {
-                    composable<HomeRoute> {
-                        HomeScreen(
-                            viewModel = homeViewModel,
-                            onNavigateToBrowser = { url ->
-                                if (!url.isNullOrBlank()) {
-                                    browserViewModel.openUrlInActiveOrNewTab(url)
-                                }
-                                navigateTopLevel(BrowserRoute)
-                            },
-                            onNavigateToDownloads = { navigateTopLevel(DownloadsRoute) },
-                            onNavigateToSettings = { navigateTopLevel(SettingsRoute) }
-                        )
-                    }
-
                     composable<BrowserRoute> {
                         BrowserScreen(
                             viewModel = browserViewModel,
                             initialUrlToLoad = pendingBrowserUrl,
                             onInitialUrlConsumed = onConsumePendingBrowserUrl,
                             onNavigateToBrowserSettings = { navController.navigate(BrowserSettingsRoute) },
-                            onNavigateToDownloads = { navigateTopLevel(DownloadsRoute) }
+                            onNavigateToDownloads = { navigateTopLevel(DownloadsRoute) },
+                            onExitBrowserApp = { (context as? Activity)?.moveTaskToBack(true) }
                         )
                     }
 
                     composable<DownloadsRoute> {
-                        DownloadsScreen(viewModel = downloadsViewModel)
+                        DownloadsScreen(
+                            viewModel = downloadsViewModel,
+                            onOpenFolder = { dirPath, isVault ->
+                                container.pendingOpenFolderRequest.value = dirPath to isVault
+                                navigateTopLevel(FilesRoute)
+                            },
+                            onRefreshInBrowser = { taskId, targetUrl ->
+                                container.activeBrowserRefreshTaskId.value = taskId
+                                if (targetUrl.isNotBlank()) {
+                                    browserViewModel.openUrlInActiveOrNewTab(targetUrl)
+                                }
+                                navigateTopLevel(BrowserRoute)
+                            }
+                        )
                     }
 
                     composable<FilesRoute> {

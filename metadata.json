@@ -1,6 +1,6 @@
 {
-  "name": "Universal Downloader",
-  "description": "AMOLED-black download manager, offline file manager, and privacy-focused media browser.",
+  "name": "UDM",
+  "description": "UDM (Universal Download Manager) — tactile embossed browser, media detector, and offline download manager.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

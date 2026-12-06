@@ -1,7 +1,7 @@
 package com.example.browser
 
 import android.content.Context
-import android.net.Uri
+import java.net.URI
 import com.example.data.local.entity.WebsiteExceptionEntity
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.preferences.AppSettings
@@ -73,10 +73,10 @@ class AdBlockEngine(
         settings: AppSettings,
         exception: WebsiteExceptionEntity?
     ): RequestFilterDecision {
-        val reqUri = runCatching { Uri.parse(requestUrl) }.getOrNull() ?: return RequestFilterDecision(false)
+        val reqUri = runCatching { URI(requestUrl) }.getOrNull() ?: return RequestFilterDecision(false)
         val reqHost = reqUri.host?.lowercase(Locale.US)?.removePrefix("www.") ?: return RequestFilterDecision(false)
         val pageHost = pageUrl?.let {
-            runCatching { Uri.parse(it).host?.lowercase(Locale.US)?.removePrefix("www.") }.getOrNull()
+            runCatching { URI(it).host?.lowercase(Locale.US)?.removePrefix("www.") }.getOrNull()
         }
         val isThirdParty = pageHost != null && !isSameSite(reqHost, pageHost)
 
@@ -140,7 +140,7 @@ class AdBlockEngine(
     fun isPopupDomainBlocked(targetUrl: String, settings: AppSettings, exception: WebsiteExceptionEntity?): Boolean {
         if (!settings.adBlockEnabled || !settings.blockPopupWindows) return false
         if (exception?.disableAdBlocking == true) return false
-        val host = runCatching { Uri.parse(targetUrl).host?.lowercase(Locale.US)?.removePrefix("www.") }.getOrNull()
+        val host = runCatching { URI(targetUrl).host?.lowercase(Locale.US)?.removePrefix("www.") }.getOrNull()
             ?: return false
         return matchesDomain(host, activeBundle.popupDomains) ||
             matchesDomain(host, activeBundle.maliciousAdDomains) ||

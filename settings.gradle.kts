@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "Universal Downloader"
+rootProject.name = "UDM"
 
 include(":app")

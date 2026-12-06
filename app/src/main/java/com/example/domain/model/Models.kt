@@ -7,9 +7,11 @@ enum class DownloadStatus {
     ANALYZING,
     DOWNLOADING,
     PAUSED,
+    INCOMPLETE,
     PROCESSING,
     COMPLETED,
     FAILED,
+    EXPIRED,
     CANCELED
 }
 
@@ -97,6 +99,15 @@ enum class DetectedMediaState {
     UNAVAILABLE
 }
 
+data class MediaVariantChoice(
+    val id: String,
+    val url: String,
+    val resolution: String? = null,
+    val qualityLabel: String = "Default",
+    val bandwidthBps: Long = 0L,
+    val mimeType: String? = null
+)
+
 data class DetectedBrowserMedia(
     val id: String,
     val url: String,
@@ -111,5 +122,116 @@ data class DetectedBrowserMedia(
     val thumbnailUrl: String? = null,
     val isDownloadAvailable: Boolean = true,
     val unavailabilityNote: String? = null,
-    val detectedAt: Long = System.currentTimeMillis()
+    val detectedAt: Long = System.currentTimeMillis(),
+    val segmentCount: Int? = null,
+    val isTsOrHls: Boolean = false,
+    val subVariants: List<String> = emptyList(),
+    val variants: List<MediaVariantChoice> = emptyList(),
+    val sourceTypeLabel: String = "HTTP"
+)
+
+@Serializable
+data class PersistedTabState(
+    val id: String,
+    val title: String,
+    val url: String,
+    val isPrivate: Boolean = false,
+    val isLoaded: Boolean = false,
+    val urlStack: List<String> = emptyList(),
+    val orderIndex: Int = 0
+)
+
+enum class BrowserMenuItemId(val defaultLabel: String) {
+    NEW_TAB("New Tab"),
+    INCOGNITO("Incognito"),
+    BOOKMARKS("Bookmarks"),
+    HISTORY("History"),
+    DOWNLOADS("Downloads"),
+    PAGE_RESOURCES("Page resources"),
+    CAPTURE_MEDIA("Capture audio/video"),
+    AD_BLOCKING("Ad blocking"),
+    DISABLE_AD_BLOCK_SITE("Disable ad blocking for current website"),
+    POPUP_SETTINGS("Popup settings"),
+    WEBSITE_GRABBER("Website Grabber"),
+    BATCH_DOWNLOADING("Batch downloading"),
+    DESKTOP_MODE("Desktop mode"),
+    RELOAD("Reload"),
+    PRIVACY_SETTINGS("Privacy settings"),
+    CLEAR_BROWSING_DATA("Clear browsing data"),
+    SETTINGS("Settings");
+
+    companion object {
+        val defaultOrder: List<BrowserMenuItemId> = entries.toList()
+
+        fun parseOrderCsv(csv: String): List<BrowserMenuItemId> {
+            if (csv.isBlank()) return defaultOrder
+            val parsed = csv.split(',')
+                .mapNotNull { token -> runCatching { valueOf(token.trim()) }.getOrNull() }
+                .distinct()
+            val missing = defaultOrder.filter { it !in parsed }
+            return parsed + missing
+        }
+
+        fun toOrderCsv(items: List<BrowserMenuItemId>): String = items.joinToString(",") { it.name }
+    }
+}
+
+data class PopupAlertEvent(
+    val id: String,
+    val sourceUrl: String,
+    val destinationUrl: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val actionTaken: String? = null
+)
+
+enum class MediaDetectionFilter(val label: String) {
+    ALL("All"),
+    VIDEO("Video"),
+    AUDIO("Audio"),
+    SUBTITLES("Subtitles"),
+    OTHER("Other")
+}
+
+enum class MediaSortMode(val label: String) {
+    DEFAULT("Detected Order"),
+    FILENAME("Filename"),
+    TYPE("Type"),
+    SIZE("Size"),
+    RESOLUTION("Resolution")
+}
+
+data class HlsVariantInfo(
+    val url: String,
+    val bandwidthBps: Long = 0L,
+    val resolution: String? = null,
+    val formattedResolution: String? = null,
+    val codecs: String? = null,
+    val label: String = "Stream"
+)
+
+data class HlsManifestInfo(
+    val masterUrl: String,
+    val isMasterPlaylist: Boolean = false,
+    val hasEncryption: Boolean = false,
+    val variants: List<HlsVariantInfo> = emptyList(),
+    val segmentUrls: List<String> = emptyList(),
+    val totalDurationMs: Long = 0L,
+    val initSegmentUrl: String? = null
+)
+
+data class DashRepresentationInfo(
+    val id: String,
+    val mimeType: String,
+    val codecs: String? = null,
+    val bandwidthBps: Long = 0L,
+    val width: Int? = null,
+    val height: Int? = null,
+    val baseUrl: String? = null
+)
+
+data class DashManifestInfo(
+    val manifestUrl: String,
+    val durationMs: Long = 0L,
+    val hasContentProtection: Boolean = false,
+    val representations: List<DashRepresentationInfo> = emptyList()
 )

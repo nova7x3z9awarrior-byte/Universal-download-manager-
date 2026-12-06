@@ -4,10 +4,28 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Raised embossed chamfered UDM slab -->
     <path
-        android:fillColor="#FFB020"
-        android:pathData="M54,28 C56.2,28 58,29.8 58,32 L58,52.2 L65.2,45 C66.8,43.4 69.3,43.4 70.9,45 C72.5,46.6 72.5,49.1 70.9,50.7 L56.8,64.8 C55.2,66.4 52.8,66.4 51.2,64.8 L37.1,50.7 C35.5,49.1 35.5,46.6 37.1,45 C38.7,43.4 41.2,43.4 42.8,45 L50,52.2 L50,32 C50,29.8 51.8,28 54,28 Z" />
+        android:fillColor="#FF1A1A1E"
+        android:pathData="M33,26 L75,26 L82,33 L82,75 L75,82 L33,82 L26,75 L26,33 Z" />
+    <!-- Top-left tactile highlight edge -->
     <path
-        android:fillColor="#FFB020"
-        android:pathData="M33,69 C33,67.3 34.3,66 36,66 C37.7,66 39,67.3 39,69 L39,72 L69,72 L69,69 C69,67.3 70.3,66 72,66 C73.7,66 75,67.3 75,69 L75,73 C75,76.3 72.3,79 69,79 L39,79 C35.7,79 33,76.3 33,73 Z" />
+        android:fillColor="#00000000"
+        android:pathData="M26,75 L26,33 L33,26 L75,26"
+        android:strokeWidth="1.6"
+        android:strokeColor="#FF383840" />
+    <!-- Bottom-right tactile shadow edge -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M82,33 L82,75 L75,82 L33,82"
+        android:strokeWidth="1.8"
+        android:strokeColor="#FF040406" />
+    <!-- Geometric U-cradle -->
+    <path
+        android:fillColor="#FFF2F2F5"
+        android:pathData="M36,39 L43,39 L43,60.5 C43,64.5 46.2,67.5 50.5,67.5 L57.5,67.5 C61.8,67.5 65,64.5 65,60.5 L65,39 L72,39 L72,61.5 C72,68.8 65.8,74.5 57.5,74.5 L50.5,74.5 C42.2,74.5 36,68.8 36,61.5 Z" />
+    <!-- Interlocking Amber velocity download bolt -->
+    <path
+        android:fillColor="#FFFFB020"
+        android:pathData="M50.5,31 L57.5,31 L57.5,49 L63.5,43 L68,47.5 L54,61.5 L40,47.5 L44.5,43 L50.5,49 Z" />
 </vector>

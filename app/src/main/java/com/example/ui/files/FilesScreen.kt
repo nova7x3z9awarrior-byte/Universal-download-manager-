@@ -45,6 +45,8 @@ import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Search
@@ -79,6 +81,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -92,16 +95,18 @@ import com.example.AppContainer
 import com.example.files.FileCategory
 import com.example.files.FilePropertiesDetail
 import com.example.files.ManagedFileItem
+import com.example.ui.components.EmbossedSurface
 import com.example.ui.components.FilePropertiesSheetContent
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.AmoledBlack
 import com.example.ui.theme.CharcoalElevated
+import com.example.ui.theme.EmbossedBorder
+import com.example.ui.theme.EmbossedDivider
+import com.example.ui.theme.EmbossedRaised
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.GraphiteSurface
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoLabelStyle
-import com.example.ui.theme.SubtleDivider
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.SecondaryBackground
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -144,6 +149,9 @@ class FilesViewModel(val container: AppContainer) : ViewModel() {
     private val _selectedPaths = MutableStateFlow<Set<String>>(emptySet())
     val selectedPaths: StateFlow<Set<String>> = _selectedPaths
 
+    private val _showVault = MutableStateFlow(false)
+    val showVault: StateFlow<Boolean> = _showVault
+
     val files: StateFlow<List<ManagedFileItem>> = combine(
         _rawFiles,
         _category,
@@ -178,14 +186,20 @@ class FilesViewModel(val container: AppContainer) : ViewModel() {
         refresh()
     }
 
+    private val vaultDir: File = container.downloadEngine.getHiddenVaultDirectory()
+
     fun isInRoot(): Boolean = _currentDir.value.absolutePath == rootDir.absolutePath
 
     fun navigateUp() {
-        val parent = _currentDir.value.parentFile
-        if (!isInRoot() && parent != null) {
-            _currentDir.value = parent
-            refresh()
+        val current = _currentDir.value
+        if (isInRoot()) return
+        val parent = current.parentFile
+        _currentDir.value = if (parent != null && parent.absolutePath.startsWith(rootDir.absolutePath)) {
+            parent
+        } else {
+            rootDir
         }
+        refresh()
     }
 
     fun openFolder(folder: ManagedFileItem) {
@@ -196,10 +210,35 @@ class FilesViewModel(val container: AppContainer) : ViewModel() {
         }
     }
 
+    fun openDirectoryPath(dirPath: String, enableVault: Boolean) {
+        if (enableVault) {
+            _showVault.value = true
+        }
+        val candidate = File(dirPath)
+        val target = when {
+            candidate.exists() && candidate.isDirectory -> candidate
+            enableVault -> vaultDir
+            else -> rootDir
+        }
+        _category.value = FileCategory.ALL
+        _searchQuery.value = ""
+        _selectedPaths.value = emptySet()
+        _currentDir.value = target
+        refresh()
+    }
+
     fun refresh() {
         viewModelScope.launch {
-            _rawFiles.value = container.fileManagerRepository.listFiles(_currentDir.value)
+            _rawFiles.value = container.fileManagerRepository.listFiles(
+                directory = _currentDir.value,
+                includeHiddenVault = _showVault.value
+            )
         }
+    }
+
+    fun toggleVault() {
+        _showVault.value = !_showVault.value
+        refresh()
     }
 
     fun selectCategory(cat: FileCategory) {
@@ -283,6 +322,7 @@ fun FilesScreen(
     val sortOption by viewModel.sortOption.collectAsStateWithLifecycle()
     val isGridView by viewModel.isGridView.collectAsStateWithLifecycle()
     val selectedPaths by viewModel.selectedPaths.collectAsStateWithLifecycle()
+    val showVault by viewModel.showVault.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -298,8 +338,16 @@ fun FilesScreen(
         uri?.let { viewModel.importUri(it) }
     }
 
+    val pendingOpenFolder by viewModel.container.pendingOpenFolderRequest.collectAsStateWithLifecycle()
+
     LaunchedEffect(Unit) {
         viewModel.refresh()
+    }
+
+    LaunchedEffect(pendingOpenFolder) {
+        val req = pendingOpenFolder ?: return@LaunchedEffect
+        viewModel.openDirectoryPath(req.first, req.second)
+        viewModel.container.pendingOpenFolderRequest.value = null
     }
 
     BackHandler(enabled = !viewModel.isInRoot()) {
@@ -309,13 +357,13 @@ fun FilesScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(AmoledBlack)
+            .background(PrimaryBackground)
     ) {
         if (selectedPaths.isNotEmpty()) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(GraphiteSurface)
+                    .background(SecondaryBackground)
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -370,6 +418,16 @@ fun FilesScreen(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = viewModel::toggleVault,
+                        modifier = Modifier.testTag("files_vault_toggle")
+                    ) {
+                        Icon(
+                            imageVector = if (showVault) Icons.Outlined.LockOpen else Icons.Outlined.Lock,
+                            contentDescription = "Toggle UDM Vault files",
+                            tint = if (showVault) AmberPrimary else TextSecondary
+                        )
+                    }
                     IconButton(onClick = { showSearch = !showSearch }) {
                         Icon(Icons.Outlined.Search, "Search files", tint = if (showSearch) AmberPrimary else TextSecondary)
                     }
@@ -429,10 +487,10 @@ fun FilesScreen(
                     }
                 },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = GraphiteSurface,
-                    unfocusedContainerColor = GraphiteSurface,
+                    focusedContainerColor = EmbossedRaised,
+                    unfocusedContainerColor = EmbossedRaised,
                     focusedBorderColor = AmberPrimary,
-                    unfocusedBorderColor = HairlineBorder
+                    unfocusedBorderColor = EmbossedBorder
                 ),
                 shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
@@ -455,20 +513,20 @@ fun FilesScreen(
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = AmberContainer,
                         selectedLabelColor = AmberPrimary,
-                        containerColor = GraphiteSurface,
+                        containerColor = EmbossedRaised,
                         labelColor = TextSecondary
                     ),
                     border = FilterChipDefaults.filterChipBorder(
                         enabled = true,
                         selected = isSelected,
-                        borderColor = HairlineBorder,
+                        borderColor = EmbossedBorder,
                         selectedBorderColor = AmberPrimary.copy(alpha = 0.5f)
                     )
                 )
             }
         }
 
-        HorizontalDivider(color = SubtleDivider)
+        HorizontalDivider(color = EmbossedDivider)
 
         if (files.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -578,7 +636,7 @@ fun FilesScreen(
                             showNewFolderDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = AmoledBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black)
                 ) {
                     Text("Create")
                 }
@@ -594,7 +652,7 @@ fun FilesScreen(
         ModalBottomSheet(
             onDismissRequest = { propertiesDetail = null },
             sheetState = sheetState,
-            containerColor = GraphiteSurface,
+            containerColor = SecondaryBackground,
             contentColor = TextPrimary
         ) {
             FilePropertiesSheetContent(
@@ -635,13 +693,12 @@ private fun FileListRow(
 ) {
     var menuOpen by remember { mutableStateOf(false) }
 
-    Surface(
-        color = if (selected) AmberContainer else GraphiteSurface,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, if (selected) AmberPrimary else HairlineBorder),
+    EmbossedSurface(
+        backgroundColor = if (selected) AmberContainer else EmbossedRaised,
+        borderColor = if (selected) AmberPrimary else EmbossedBorder,
+        cornerRadius = 12.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onTap, onLongClick = onLongPress)
     ) {
         Row(
@@ -665,13 +722,33 @@ private fun FileListRow(
             }
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = item.name,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-                    color = TextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (item.isHiddenVault) {
+                        Surface(
+                            color = AmberContainer,
+                            shape = RoundedCornerShape(4.dp),
+                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f))
+                        ) {
+                            Text(
+                                text = "VAULT",
+                                style = MonoLabelStyle,
+                                color = AmberPrimary,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
+                }
                 Text(
                     text = if (item.isDirectory) "Folder" else "${UrlValidator.formatBytes(item.sizeBytes)} • ${item.extension.uppercase().ifBlank { "FILE" }}",
                     style = MonoLabelStyle,
@@ -724,32 +801,40 @@ private fun FileGridCard(
     onTap: () -> Unit,
     onLongPress: () -> Unit
 ) {
-    Surface(
-        color = if (selected) AmberContainer else GraphiteSurface,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, if (selected) AmberPrimary else HairlineBorder),
+    EmbossedSurface(
+        backgroundColor = if (selected) AmberContainer else EmbossedRaised,
+        borderColor = if (selected) AmberPrimary else EmbossedBorder,
+        cornerRadius = 12.dp,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
             .combinedClickable(onClick = onTap, onLongClick = onLongPress)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(CharcoalElevated),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
-                Icon(
-                    imageVector = fileCategoryIcon(item),
-                    contentDescription = null,
-                    tint = AmberPrimary,
-                    modifier = Modifier.size(24.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CharcoalElevated),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = fileCategoryIcon(item),
+                        contentDescription = null,
+                        tint = AmberPrimary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+                if (item.isHiddenVault) {
+                    Icon(Icons.Outlined.Lock, "Vault", tint = AmberPrimary, modifier = Modifier.size(16.dp))
+                }
             }
             Text(
                 text = item.name,

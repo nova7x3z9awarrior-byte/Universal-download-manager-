@@ -1,13 +1,24 @@
 package com.example
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
-import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.TextRange
 import androidx.test.core.app.ApplicationProvider
 import com.example.browser.AdBlockEngine
 import com.example.browser.BlockReason
@@ -34,15 +45,15 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
-class UniversalDownloaderRobolectricTest {
+class UdmRobolectricTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun appName_isUniversalDownloader() {
+    fun appName_isUdm() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals("Universal Downloader", context.getString(R.string.app_name))
+        assertEquals("UDM", context.getString(R.string.app_name))
     }
 
     @Test
@@ -101,11 +112,11 @@ class UniversalDownloaderRobolectricTest {
     }
 
     @Test
-    fun roomDatabase_persistsDownloadTaskAcrossQueries() = runBlocking {
+    fun roomDatabase_persistsUdmDownloadTaskFields() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = AppDatabase.create(context)
         val task = DownloadTaskEntity(
-            id = "test-task-1",
+            id = "udm-task-1",
             url = "https://example.com/video.mp4",
             resolvedUrl = "https://example.com/video.mp4",
             title = "Sample Video",
@@ -114,39 +125,249 @@ class UniversalDownloaderRobolectricTest {
             mimeType = "video/mp4",
             platform = "Direct Media",
             status = DownloadStatus.QUEUED,
-            totalBytes = 1024L
+            totalBytes = 1024L,
+            isHiddenVault = true,
+            md5Checksum = "d41d8cd98f00b204e9800998ecf8427e",
+            scheduledAt = 1_800_000_000_000L,
+            convertTsToMp4Aac = true
         )
         db.downloadTaskDao().upsert(task)
-        val loaded = db.downloadTaskDao().getById("test-task-1")
+        val loaded = db.downloadTaskDao().getById("udm-task-1")
         assertEquals("video.mp4", loaded?.fileName)
-        assertEquals(DownloadStatus.QUEUED, loaded?.status)
-        db.downloadTaskDao().deleteById("test-task-1")
-        assertTrue(db.downloadTaskDao().observeAll().first().none { it.id == "test-task-1" })
+        assertEquals(true, loaded?.isHiddenVault)
+        assertEquals("d41d8cd98f00b204e9800998ecf8427e", loaded?.md5Checksum)
+        assertEquals(1_800_000_000_000L, loaded?.scheduledAt)
+        db.downloadTaskDao().deleteById("udm-task-1")
+        assertTrue(db.downloadTaskDao().observeAll().first().none { it.id == "udm-task-1" })
         db.close()
     }
 
     @Test
-    fun homeScreen_opensPasteLinkFirstAndNavigatesBetweenTabs() {
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("paste_link_input").assertIsDisplayed()
-        composeRule.onNodeWithTag("analyze_download_button").assertIsDisplayed()
-
-        composeRule.onNodeWithTag("paste_link_input").performTextInput("https://vimeo.com/76979871")
+    fun udmLaunchesIntoBrowser_andExercisesTabsActionMenuDetectedFilesAndNav() {
         composeRule.waitForIdle()
 
+        // 1. Boots directly into Browser (no Home screen)
+        composeRule.onNodeWithTag("browser_tabs_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_url_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_download_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_menu_button").assertIsDisplayed()
+
+        // 2. Open File(s) detected! dialog from top bar download button
+        composeRule.onNodeWithTag("browser_download_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("detected_files_dialog").assertIsDisplayed()
+        composeRule.onNodeWithText("File(s) detected!").assertIsDisplayed()
+        composeRule.onNodeWithTag("convert_ts_checkbox").assertIsDisplayed()
+        composeRule.onNodeWithTag("detected_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // 3. Open Tabs Drawer -> Action! popup -> Verify 8 options + Show url stack
+        composeRule.onNodeWithTag("browser_tabs_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tabs_drawer").assertIsDisplayed()
+        composeRule.onNodeWithTag("drawer_power_exit_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("drawer_new_tab_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("tabs_action_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("action_popup").assertIsDisplayed()
+        composeRule.onNodeWithText("8. Show url stack").performScrollTo()
+        composeRule.onNodeWithText("8. Show url stack").assertIsDisplayed()
+        composeRule.onNodeWithText("8. Show url stack").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Tab URL Stack").assertIsDisplayed()
+        composeRule.onNodeWithText("Close").performClick()
+        composeRule.waitForIdle()
+
+        // Close tabs drawer by opening a new tab via the drawer footer (+) button
+        composeRule.onNodeWithTag("drawer_new_tab_button").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("nav_downloads").performClick()
         composeRule.mainClock.advanceTimeBy(300)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("downloads_tab_all").assertIsDisplayed()
+        composeRule.onNodeWithTag("downloads_batch_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("downloads_grabber_button").assertIsDisplayed()
 
+        // 4. Files tab + Vault toggle
         composeRule.onNodeWithTag("nav_files").performClick()
         composeRule.mainClock.advanceTimeBy(300)
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("files_vault_toggle").assertIsDisplayed()
 
+        // 5. Settings tab + UDM identity
         composeRule.onNodeWithTag("nav_settings").performClick()
         composeRule.mainClock.advanceTimeBy(300)
         composeRule.waitForIdle()
+        composeRule.onNodeWithText("UDM Settings").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_list").performScrollToNode(hasTestTag("settings_browser_nav"))
         composeRule.onNodeWithTag("settings_browser_nav").assertIsDisplayed()
+
+        // 6. Back to Browser & verify editable 3-dot Menu
+        composeRule.onNodeWithTag("nav_browser").performClick()
+        composeRule.mainClock.advanceTimeBy(300)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("browser_menu_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("browser_menu_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_menu_item_NEW_TAB").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_menu_item_INCOGNITO").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_menu_edit_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("browser_menu_restore_default").assertIsDisplayed()
+        composeRule.onNodeWithTag("browser_menu_restore_default").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun browserUrlBar_selectsEntireUrlOnSingleTap_andDrawersSupportEdgeSizingAndSwipeDismiss() {
+        composeRule.waitForIdle()
+
+        // 1. Single-tap on URL input selects entire URL
+        val urlNode = composeRule.onNodeWithTag("browser_url_input")
+        urlNode.performClick()
+        composeRule.waitForIdle()
+        val semanticsNode = urlNode.fetchSemanticsNode()
+        val editableText = semanticsNode.config[SemanticsProperties.EditableText].text
+        val selection = semanticsNode.config[SemanticsProperties.TextSelectionRange]
+        assertTrue(editableText.isNotBlank())
+        assertEquals(TextRange(0, editableText.length), selection)
+
+        // 2. Open Right 3-dot drawer -> assert edge attachment & swipe right dismisses
+        composeRule.onNodeWithTag("browser_menu_button").performClick()
+        composeRule.mainClock.advanceTimeBy(350)
+        composeRule.waitForIdle()
+        val menuNode = composeRule.onNodeWithTag("browser_menu_dialog")
+        menuNode.assertIsDisplayed()
+        val menuBounds = menuNode.fetchSemanticsNode().boundsInRoot
+        assertTrue("Right drawer should leave left side visible", menuBounds.left > 0f)
+        menuNode.performTouchInput { swipeRight() }
+        composeRule.mainClock.advanceTimeBy(350)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("browser_menu_dialog").assertDoesNotExist()
+
+        // 3. Open Left Tabs drawer -> assert not full-width & swipe left dismisses
+        composeRule.onNodeWithTag("browser_tabs_button").performClick()
+        composeRule.mainClock.advanceTimeBy(350)
+        composeRule.waitForIdle()
+        val tabsNode = composeRule.onNodeWithTag("tabs_drawer")
+        tabsNode.assertIsDisplayed()
+        tabsNode.performTouchInput { swipeLeft() }
+        composeRule.mainClock.advanceTimeBy(350)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tabs_drawer").assertDoesNotExist()
+    }
+
+    @Test
+    fun downloadsContextMenus_completedNineItemsAndIncompleteThirteenItemsWork() {
+        val app = ApplicationProvider.getApplicationContext<UniversalDownloaderApp>()
+        val completedId = "test-completed-1"
+        val pausedId = "test-paused-1"
+
+        runBlocking {
+            app.container.database.downloadTaskDao().upsert(
+                DownloadTaskEntity(
+                    id = completedId,
+                    url = "https://example.com/movie-page",
+                    resolvedUrl = "https://cdn.example.com/movie.mp4",
+                    title = "Completed Movie",
+                    fileName = "completed_movie.mp4",
+                    destinationPath = "${app.container.downloadEngine.getDownloadsDirectory().absolutePath}/completed_movie.mp4",
+                    mimeType = "video/mp4",
+                    platform = "Direct",
+                    status = DownloadStatus.COMPLETED,
+                    totalBytes = 2048L,
+                    downloadedBytes = 2048L
+                )
+            )
+            app.container.database.downloadTaskDao().upsert(
+                DownloadTaskEntity(
+                    id = pausedId,
+                    url = "https://example.com/clip-page",
+                    resolvedUrl = "https://cdn.example.com/clip.mp4",
+                    title = "Paused Clip",
+                    fileName = "paused_clip.mp4",
+                    destinationPath = "${app.container.downloadEngine.getDownloadsDirectory().absolutePath}/paused_clip.mp4",
+                    mimeType = "video/mp4",
+                    platform = "Direct",
+                    status = DownloadStatus.PAUSED,
+                    totalBytes = 4096L,
+                    downloadedBytes = 1024L,
+                    scheduledAt = System.currentTimeMillis() + 60_000L
+                )
+            )
+        }
+
+        try {
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("nav_downloads").performClick()
+            composeRule.mainClock.advanceTimeBy(300)
+            composeRule.waitForIdle()
+
+            // Verify Completed 3-dot menu has all 9 exact items & Remove defaults to unchecked
+            composeRule.onNodeWithTag("download_completed_menu_$completedId").performClick()
+            composeRule.waitForIdle()
+            listOf(
+                "completed_menu_open" to "Open",
+                "completed_menu_share" to "Share",
+                "completed_menu_open_folder" to "Open folder",
+                "completed_menu_redownload" to "Redownload",
+                "completed_menu_redownload_options" to "Redownload with additional options",
+                "completed_menu_remove" to "Remove",
+                "completed_menu_copy_link" to "Copy download link",
+                "completed_menu_copy_move_rename" to "Copy/Move/Rename file(s)",
+                "completed_menu_properties" to "Properties"
+            ).forEach { (tag, label) ->
+                composeRule.onNodeWithTag(tag).assertIsDisplayed()
+                composeRule.onNodeWithText(label).assertIsDisplayed()
+            }
+
+            // Tap Remove -> assert checkbox "Also delete file from storage" is unchecked by default
+            composeRule.onNodeWithTag("completed_menu_remove").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("remove_also_delete_checkbox").assertIsOff()
+            composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.waitForIdle()
+
+            // Long-press Paused download -> assert 13-item context menu with exact labels
+            composeRule.onNodeWithTag("download_item_$pausedId").performTouchInput { longClick() }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("incomplete_context_menu").assertIsDisplayed()
+
+            val expectedIncompleteLabels = listOf(
+                "Open folder",
+                "Force start",
+                "Refresh link",
+                "Refresh link in browser",
+                "Update Download/Referer page link",
+                "Remove from scheduler",
+                "Change settings",
+                "Redownload",
+                "Redownload with additional options",
+                "Copy download link",
+                "Copy download link + File name",
+                "Export download",
+                "Rename file"
+            )
+            expectedIncompleteLabels.forEachIndexed { idx, label ->
+                val tag = "incomplete_menu_${idx + 1}"
+                composeRule.onNodeWithTag("incomplete_context_menu_list").performScrollToNode(hasTestTag(tag))
+                composeRule.onNodeWithTag(tag).assertIsDisplayed()
+                composeRule.onNodeWithText(label).assertIsDisplayed()
+            }
+
+            // Trigger "Update Download/Referer page link"
+            composeRule.onNodeWithTag("incomplete_context_menu_list").performScrollToNode(hasTestTag("incomplete_menu_5"))
+            composeRule.onNodeWithTag("incomplete_menu_5").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("update_links_referer_input").assertIsDisplayed()
+            composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.waitForIdle()
+        } finally {
+            runBlocking {
+                app.container.database.downloadTaskDao().deleteById(completedId)
+                app.container.database.downloadTaskDao().deleteById(pausedId)
+            }
+        }
     }
 }
+

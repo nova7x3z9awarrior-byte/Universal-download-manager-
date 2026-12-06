@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,11 +21,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.example.download.EnqueueDownloadRequest
+import com.example.ui.components.EmbossedSurface
 import com.example.ui.components.QuickDownloadPanelContent
 import com.example.ui.components.QuickDownloadUiState
-import com.example.ui.theme.AmoledBlack
-import com.example.ui.theme.GraphiteSurface
-import com.example.ui.theme.UniversalDownloaderTheme
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.UdmTheme
 import com.example.util.UrlValidationResult
 import com.example.util.UrlValidator
 import kotlinx.coroutines.launch
@@ -45,7 +44,7 @@ class QuickDownloadActivity : ComponentActivity() {
         val container = (application as UniversalDownloaderApp).container
 
         setContent {
-            UniversalDownloaderTheme {
+            UdmTheme {
                 val scope = rememberCoroutineScope()
 
                 BackHandler { finish() }
@@ -75,13 +74,13 @@ class QuickDownloadActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(AmoledBlack.copy(alpha = 0.92f))
+                        .background(PrimaryBackground.copy(alpha = 0.94f))
                         .padding(12.dp),
                     contentAlignment = Alignment.BottomCenter
                 ) {
-                    Surface(
-                        color = GraphiteSurface,
-                        shape = RoundedCornerShape(20.dp),
+                    EmbossedSurface(
+                        backgroundColor = SecondaryBackground,
+                        cornerRadius = 18.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         QuickDownloadPanelContent(
@@ -114,7 +113,7 @@ class QuickDownloadActivity : ComponentActivity() {
                                     )
                                     Toast.makeText(
                                         this@QuickDownloadActivity,
-                                        "Download started: $fileName",
+                                        "UDM download started: $fileName",
                                         Toast.LENGTH_SHORT
                                     ).show()
                                     finish()

@@ -5,11 +5,14 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
+import com.example.util.UrlValidator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.nio.ByteBuffer
+import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
 data class MediaInspectionResult(
@@ -35,6 +38,11 @@ interface MediaProcessingEngine {
         inputVideo: File,
         outputAudio: File
     ): Result<File>
+    suspend fun remuxTsOrSegmentsToMp4Aac(
+        inputFiles: List<File>,
+        outputFile: File
+    ): Result<File>
+    suspend fun computeMd5(file: File): String?
     suspend fun verifyMediaFile(file: File): Boolean
 }
 
@@ -86,7 +94,7 @@ class AndroidMediaProcessingEngine : MediaProcessingEngine {
         }
         runCatching { extractor.release() }
 
-        val resLabel = if (width > 0 && height > 0) "${width}x${height}" else null
+        val resLabel = UrlValidator.formatResolutionWithQuality(width, height)
         MediaInspectionResult(
             durationMs = durationMs,
             width = width,
@@ -188,6 +196,119 @@ class AndroidMediaProcessingEngine : MediaProcessingEngine {
                 runCatching { muxer?.release() }
             }
         }
+    }
+
+    override suspend fun remuxTsOrSegmentsToMp4Aac(
+        inputFiles: List<File>,
+        outputFile: File
+    ): Result<File> = withContext(Dispatchers.IO) {
+        runCatching {
+            val validInputs = inputFiles.filter { it.exists() && it.length() > 0L }
+            require(validInputs.isNotEmpty()) { "No valid media segments to remux." }
+
+            val firstExtractor = MediaExtractor()
+            var muxer: MediaMuxer? = null
+            try {
+                firstExtractor.setDataSource(validInputs.first().absolutePath)
+                val videoTrack = findFirstTrack(firstExtractor, "video/")
+                val audioTrack = findFirstTrack(firstExtractor, "audio/")
+                require(videoTrack != null || audioTrack != null) {
+                    "No compatible video or audio tracks found for MP4/AAC remux."
+                }
+
+                outputFile.parentFile?.mkdirs()
+                if (outputFile.exists()) outputFile.delete()
+
+                muxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                val outVideoTrack = videoTrack?.let { muxer.addTrack(firstExtractor.getTrackFormat(it)) }
+                val outAudioTrack = audioTrack?.let { muxer.addTrack(firstExtractor.getTrackFormat(it)) }
+                firstExtractor.release()
+
+                muxer.start()
+
+                val buffer = ByteBuffer.allocate(512 * 1024)
+                val bufferInfo = MediaCodec.BufferInfo()
+                var videoPtsOffsetUs = 0L
+                var audioPtsOffsetUs = 0L
+
+                for (seg in validInputs) {
+                    coroutineContext.ensureActive()
+                    val segExtractor = MediaExtractor()
+                    try {
+                        segExtractor.setDataSource(seg.absolutePath)
+                        val vIdx = findFirstTrack(segExtractor, "video/")
+                        val aIdx = findFirstTrack(segExtractor, "audio/")
+
+                        if (vIdx != null && outVideoTrack != null) {
+                            segExtractor.selectTrack(vIdx)
+                            var maxPts = 0L
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                buffer.clear()
+                                val sampleSize = segExtractor.readSampleData(buffer, 0)
+                                if (sampleSize < 0) break
+                                val rawPts = segExtractor.sampleTime.coerceAtLeast(0L)
+                                maxPts = maxOf(maxPts, rawPts)
+                                bufferInfo.offset = 0
+                                bufferInfo.size = sampleSize
+                                bufferInfo.presentationTimeUs = videoPtsOffsetUs + rawPts
+                                bufferInfo.flags = segExtractor.sampleFlags
+                                muxer.writeSampleData(outVideoTrack, buffer, bufferInfo)
+                                segExtractor.advance()
+                            }
+                            segExtractor.unselectTrack(vIdx)
+                            videoPtsOffsetUs += maxPts + 33_333L
+                        }
+
+                        if (aIdx != null && outAudioTrack != null) {
+                            segExtractor.selectTrack(aIdx)
+                            var maxPts = 0L
+                            while (true) {
+                                coroutineContext.ensureActive()
+                                buffer.clear()
+                                val sampleSize = segExtractor.readSampleData(buffer, 0)
+                                if (sampleSize < 0) break
+                                val rawPts = segExtractor.sampleTime.coerceAtLeast(0L)
+                                maxPts = maxOf(maxPts, rawPts)
+                                bufferInfo.offset = 0
+                                bufferInfo.size = sampleSize
+                                bufferInfo.presentationTimeUs = audioPtsOffsetUs + rawPts
+                                bufferInfo.flags = segExtractor.sampleFlags
+                                muxer.writeSampleData(outAudioTrack, buffer, bufferInfo)
+                                segExtractor.advance()
+                            }
+                            segExtractor.unselectTrack(aIdx)
+                            audioPtsOffsetUs += maxPts + 23_220L
+                        }
+                    } finally {
+                        runCatching { segExtractor.release() }
+                    }
+                }
+
+                muxer.stop()
+                check(outputFile.exists() && outputFile.length() > 0L) { "Remuxed MP4 output empty." }
+                outputFile
+            } finally {
+                runCatching { firstExtractor.release() }
+                runCatching { muxer?.release() }
+            }
+        }
+    }
+
+    override suspend fun computeMd5(file: File): String? = withContext(Dispatchers.IO) {
+        if (!file.exists() || !file.isFile) return@withContext null
+        runCatching {
+            val digest = MessageDigest.getInstance("MD5")
+            val buffer = ByteArray(64 * 1024)
+            FileInputStream(file).use { inp ->
+                while (true) {
+                    val read = inp.read(buffer)
+                    if (read <= 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            digest.digest().joinToString("") { "%02x".format(it) }
+        }.getOrNull()
     }
 
     override suspend fun verifyMediaFile(file: File): Boolean = withContext(Dispatchers.IO) {

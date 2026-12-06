@@ -53,7 +53,7 @@ class DownloadForegroundService : Service() {
 
         val initialNotification = buildNotification(
             title = getString(R.string.app_name),
-            content = "Preparing downloads...",
+            content = "UDM preparing downloads...",
             progress = 0,
             indeterminate = true,
             activeCount = 1,
@@ -74,9 +74,10 @@ class DownloadForegroundService : Service() {
             observerJob = serviceScope.launch {
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 engine.observeTasks().collectLatest { tasks ->
+                    val now = System.currentTimeMillis()
                     val active = tasks.filter {
                         it.status == DownloadStatus.DOWNLOADING ||
-                            it.status == DownloadStatus.QUEUED ||
+                            (it.status == DownloadStatus.QUEUED && (it.scheduledAt == null || it.scheduledAt <= now)) ||
                             it.status == DownloadStatus.ANALYZING ||
                             it.status == DownloadStatus.PROCESSING
                     }
@@ -96,7 +97,7 @@ class DownloadForegroundService : Service() {
                     }
 
                     val statusText = when {
-                        primary.status == DownloadStatus.PROCESSING -> "Processing media..."
+                        primary.status == DownloadStatus.PROCESSING -> "UDM processing media..."
                         active.size > 1 -> "${active.size} active • ${UrlValidator.formatSpeed(totalSpeed)}"
                         primary.totalBytes > 0 ->
                             "$progress% • ${UrlValidator.formatBytes(primary.downloadedBytes)} / ${UrlValidator.formatBytes(primary.totalBytes)} • ${UrlValidator.formatSpeed(totalSpeed)}"
@@ -196,7 +197,7 @@ class DownloadForegroundService : Service() {
     }
 
     companion object {
-        const val CHANNEL_ID = "ud_downloads_channel"
+        const val CHANNEL_ID = "udm_downloads_channel"
         const val NOTIFICATION_ID = 4091
         const val ACTION_START = "com.example.action.START_DOWNLOAD_SERVICE"
         const val ACTION_PAUSE_ALL = "com.example.action.PAUSE_ALL"

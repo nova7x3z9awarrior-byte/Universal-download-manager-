@@ -158,4 +158,49 @@ object UrlValidator {
             String.format(Locale.US, "%d:%02d", mins, secs)
         }
     }
+
+    fun formatResolutionWithQuality(width: Int?, height: Int?): String? {
+        if (width == null || height == null || width <= 0 || height <= 0) return null
+        val shortSide = minOf(width, height)
+        val longSide = maxOf(width, height)
+        val quality = when {
+            shortSide >= 4320 || longSide >= 7680 -> "8K"
+            shortSide >= 2160 || longSide >= 3840 -> "4K"
+            shortSide >= 1440 || longSide >= 2560 -> "2K"
+            shortSide >= 1080 -> "1080p"
+            shortSide >= 720 -> "720p"
+            shortSide >= 540 -> "540p"
+            shortSide >= 480 -> "480p"
+            shortSide >= 360 -> "360p"
+            shortSide >= 240 -> "240p"
+            else -> "${shortSide}p"
+        }
+        return "${width}×${height} · $quality"
+    }
+
+    fun normalizeResolutionLabel(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val trimmed = raw.trim()
+        val match = Regex("""(\d{2,5})\s*[x×]\s*(\d{2,5})""", RegexOption.IGNORE_CASE).find(trimmed)
+        if (match != null) {
+            val w = match.groupValues[1].toIntOrNull()
+            val h = match.groupValues[2].toIntOrNull()
+            return formatResolutionWithQuality(w, h)
+        }
+        val pMatch = Regex("""^(\d{3,4})p$""", RegexOption.IGNORE_CASE).find(trimmed)
+        if (pMatch != null) return "${pMatch.groupValues[1]}p"
+        return null
+    }
+
+    fun extractHeightFromResolution(resolution: String?): Int {
+        if (resolution.isNullOrBlank()) return 0
+        val match = Regex("""(\d{2,5})\s*[x×]\s*(\d{2,5})""", RegexOption.IGNORE_CASE).find(resolution)
+        if (match != null) {
+            val w = match.groupValues[1].toIntOrNull() ?: 0
+            val h = match.groupValues[2].toIntOrNull() ?: 0
+            return minOf(w, h)
+        }
+        return Regex("""(\d{3,4})p""", RegexOption.IGNORE_CASE)
+            .find(resolution)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+    }
 }

@@ -1,0 +1,993 @@
+UDM — Complete Android App Redesign & Implementation Prompt
+
+Project Identity
+
+You are working on my existing Android application. Transform it into a professional, fully functional browser and download manager.
+
+New application name: UDM
+Full name: Universal Download Manager
+
+This is an update to the existing project, not a request to create an unrelated demo application.
+
+Before making changes:
+
+1. Inspect the complete existing repository and understand its architecture.
+2. Identify the existing browser, download engine, navigation, storage, and dependencies.
+3. Preserve useful working functionality.
+4. Remove obsolete Home-screen functionality and platform-specific downloader integrations.
+5. Implement the new design and features in the existing project.
+6. Do not replace working code with dummy screens, mock data, or non-functional buttons.
+
+The final result must be a complete, stable, responsive Android application.
+
+---
+
+1. New Application Structure
+
+The previous Home section must be removed.
+
+When the application launches, it should open directly into the built-in browser.
+
+The browser is now the main screen and the primary purpose of the application.
+
+The application should contain these major functional areas:
+
+- Browser
+- Downloads
+- Files
+- Browser and download settings
+
+Do not retain the old Home screen simply to preserve the previous navigation structure.
+
+The browser should be immediately usable when the application launches.
+
+Application identity
+
+Change the application name everywhere to:
+
+UDM
+
+Update:
+
+- Launcher application name
+- Application header and branding
+- Settings and about screen
+- Notifications
+- Relevant labels and internal UI titles
+- Application icon and splash screen
+
+Do not leave the previous application name in visible UI elements.
+
+---
+
+2. Complete Visual Design — Embossed UI
+
+The entire application must be redesigned around an Embossed UI design language.
+
+This is a mandatory design direction.
+
+Do not use:
+
+- Glassmorphism
+- Frosted glass
+- Transparent glass cards
+- Milky translucent panels
+- Excessive gradients
+- Blurred backgrounds
+- Oversized decorative cards
+- Unnecessary floating elements
+- Low-contrast text
+
+Instead, create a premium, tactile, solid-surface interface.
+
+Embossed design characteristics
+
+Use:
+
+- Solid backgrounds
+- Raised embossed buttons
+- Recessed input fields
+- Subtle directional shadows
+- Carefully controlled highlights and dark edges
+- Clearly separated interface sections
+- Consistent corner radii
+- Strong text contrast
+- Sharp, clean icons
+- Consistent spacing and alignment
+
+Buttons should look slightly raised from the surface. Input fields and selected controls can use an inset or recessed treatment.
+
+The embossed effect must remain subtle and professional. Do not make the interface look like an old-fashioned skeuomorphic application.
+
+Suggested color direction
+
+Start with the existing black-and-amber identity:
+
+Element| Suggested color
+Main background| #080808
+Secondary background| #101010
+Raised surfaces| #181818
+Recessed surfaces| #090909
+Primary accent| #FFB020
+Main text| #FFFFFF
+Secondary text| #B8B8B8
+Disabled text| #777777
+Dividers| #292929
+
+You may refine these values to achieve better embossed depth and readability, but maintain one consistent design system.
+
+Do not randomly introduce multiple accent colors.
+
+Typography and visibility
+
+The previous interface had a serious readability problem: some labels and text appeared folded, clipped, hidden, or incorrectly positioned.
+
+This must be fixed throughout the application.
+
+Requirements:
+
+- No text clipping.
+- No folded or overlapping labels.
+- No buttons with cut-off text.
+- No icons covering text.
+- No content hidden behind system navigation or status bars.
+- No download labels disappearing below the screen.
+- No incorrect text wrapping.
+- No truncated information unless intentional, such as long URLs or filenames.
+
+Use proper responsive layouts, text measurement, appropriate minimum heights, and scrollable content.
+
+The text must remain readable on different Android screen sizes and font scaling settings.
+
+Do not solve layout problems by simply shrinking all text.
+
+---
+
+3. New UDM Logo and Branding
+
+Create a completely new and distinctive logo for UDM.
+
+Do not reuse the previous application logo.
+
+The new logo should:
+
+- Have a unique recognizable symbol.
+- Represent browsing, downloading, speed, or digital connectivity.
+- Incorporate the UDM identity in a clean and balanced way.
+- Use an embossed visual treatment.
+- Have solid surfaces and controlled highlights.
+- Avoid glass, transparent glossy effects, and excessive gradients.
+- Remain recognizable at small launcher-icon sizes.
+
+Create a professional launcher icon with appropriate Android adaptive icon support.
+
+The logo must be designed as a real visual asset, not simply text placed inside a circle.
+
+Use the new UDM branding consistently throughout the application.
+
+---
+
+4. Main Browser Interface
+
+The browser is the primary screen.
+
+Design it as a compact, premium browser with a clear hierarchy.
+
+Browser header
+
+The top browser area should contain:
+
+1. Tabs panel button at the upper-left.
+2. Address and search field.
+3. Media/download detection indicator when detected resources are available.
+4. Three-dot browser menu at the upper-right.
+
+Arrange these elements so they remain readable and usable on narrow mobile screens.
+
+The address field must be large enough to interact with comfortably.
+
+Address bar behavior
+
+Implement the following exact behavior:
+
+When the user taps the address field once:
+
+- Automatically select the entire existing URL.
+- Do not merely place the cursor at the end.
+- Open the keyboard.
+- Allow the user to replace the URL immediately.
+
+Provide standard text-editing actions where supported:
+
+- Select All
+- Cut
+- Copy
+- Paste
+- Share
+
+Support normal URL navigation and search-engine queries.
+
+Show a loading progress indicator while a webpage loads.
+
+Support back, forward, reload, stop loading, and home/start-page navigation.
+
+---
+
+5. Browser Three-Dot Menu
+
+Place a three-dot menu in the upper-right corner of the browser header.
+
+Tapping it should open a properly styled menu.
+
+The first two entries must be in this exact order:
+
+1. New Tab
+2. Incognito / Anonymous Browsing
+
+Arrange the remaining browser actions logically.
+
+Include relevant browser functionality such as:
+
+- Bookmarks
+- History
+- Downloads
+- Page resources
+- Capture audio/video
+- Ad blocking
+- Disable ad blocking for the current website
+- Popup blocking/settings
+- Website Grabber
+- Batch downloading
+- Browser privacy settings
+- Clear browsing data
+- Desktop/mobile site mode
+- Page reload
+- Other relevant browser controls
+
+Do not include any item called "Return to 1DM".
+
+Editable menu arrangement
+
+The menu must be customizable.
+
+Users must be able to:
+
+- Long-press or enter edit mode.
+- Move menu items up and down.
+- Drag and drop items to reorder them.
+- Restore the default arrangement.
+- Save their custom arrangement.
+
+Persist the arrangement locally so it remains unchanged after restarting the application.
+
+Toggle items must actually change their respective settings.
+
+Do not create menu items that only look functional.
+
+---
+
+6. Browser Tabs Panel
+
+Create a tab panel that slides in from the left side.
+
+The trigger is the tabs/list button at the upper-left of the browser header.
+
+Follow the supplied reference screenshot closely.
+
+Tabs panel header
+
+Include:
+
+- Three-line/list-style action icon on the left.
+- Title: Tabs
+- Search icon on the right.
+
+Tab list
+
+Display open browser tabs in a vertically scrollable list.
+
+Each row should contain:
+
+- Tab number
+- Website/globe icon or actual website favicon when available
+- Page title
+- Ellipsis truncation for long titles
+- Close (X) button on the right
+
+The active tab should be clearly distinguishable.
+
+Do not use oversized cards for each tab.
+
+Match the reference's simple, spacious tab-row appearance.
+
+Tab reordering
+
+When the user long-presses a tab:
+
+- Enter tab-reordering interaction.
+- Allow the tab to be dragged up or down.
+- Update its position in the list.
+- Update the actual browser tab order.
+- Preserve the correct active-tab identity.
+
+Persist the tab order and restore it correctly.
+
+Bottom toolbar
+
+At the bottom of the tab panel, provide these controls in this order:
+
+1. Power / Exit
+2. Back
+3. Home
+4. Forward
+5. Plus / New Tab
+
+All controls must work.
+
+The toolbar must remain visible while the tab list scrolls.
+
+---
+
+7. Tab Action Popup
+
+The three-line action control at the top of the Tabs panel must open a centered popup over the existing tab panel.
+
+Do not navigate to another full-screen page.
+
+Use the title:
+
+Action!
+
+Include these exact actions:
+
+1. Close current tab
+2. Close other tabs
+3. Close all tabs
+4. Close all tabs and exit browser
+5. Remember tabs & Exit Browser
+6. Reload all tabs
+7. Load all lazy tabs
+8. Show url stack
+
+Every action must work.
+
+Action behavior
+
+- Close current tab: close the active tab and select an appropriate remaining tab.
+- Close other tabs: keep the current tab and close the rest.
+- Close all tabs: close all tabs and show a valid browser start state.
+- Close all tabs and exit browser: close all tabs and leave the browser.
+- Remember tabs & Exit Browser: persist open tabs and their state, then exit the browser.
+- Reload all tabs: reload all open tabs.
+- Load all lazy tabs: load tabs that were deliberately kept unloaded.
+- Show url stack: display the available navigation URL stack for the relevant tab.
+
+Preserve the highlighted appearance of the Show url stack row from the reference.
+
+The popup should overlay the tab list and remain visually centered.
+
+The small cloud/download-plus icon shown in the reference should be retained as a visual reference. Do not invent an action for it until its intended function is established.
+
+---
+
+8. Incognito / Anonymous Browsing
+
+Implement a proper private browsing mode.
+
+Requirements:
+
+- Open a new private tab.
+- Support multiple private tabs.
+- Keep private browsing data separate from normal browsing data.
+- Do not save private history.
+- Do not save private cookies after the private session ends.
+- Do not save private browsing history in normal history.
+- Provide a clear private-mode visual indicator.
+- Allow the user to close private tabs.
+- Support an optional secure/private session mode.
+
+Do not falsely claim that incognito browsing makes users anonymous to websites, internet providers, or network administrators.
+
+---
+
+9. Media Detection System
+
+This is one of the most important features of UDM.
+
+The browser must detect supported media resources exposed by the webpages the user visits.
+
+When a supported audio, video, or subtitle resource is detected, show a download/media indicator in the upper browser area.
+
+The indicator must display a numeric count representing the currently detected resources.
+
+For example:
+
+13
+
+When the user taps this indicator, open the large centered media-detection popup.
+
+Detection must be based on actual accessible resources, not fake sample entries.
+
+Support, where technically accessible:
+
+- Direct video files
+- Direct audio files
+- MP4
+- WebM
+- M4V
+- MOV
+- M3U8
+- HLS streams
+- MPEG-DASH manifests
+- TS segments
+- SRT subtitles
+- VTT subtitles
+- Other supported media formats
+
+The browser should detect separate audio and video resources when the webpage exposes them.
+
+Show only real detected information.
+
+Do not invent resolutions, file sizes, segment counts, durations, or formats.
+
+---
+
+10. File(s) Detected Popup
+
+Follow the supplied screenshot closely.
+
+When the media detection indicator is tapped, display a large white or clearly contrasting solid-surface dialog over the browser.
+
+Dim the webpage behind it.
+
+The popup title must be:
+
+File(s) detected!
+
+At the top-right, provide a filter control.
+
+Below the title, show:
+
+Select any file to download
+
+Provide a RESET button.
+
+Conversion option
+
+Show a checkbox, enabled by default:
+
+Convert ts files to mp4 (video) and aac (audio)
+
+Include this warning:
+
+"Note: If you enable file conversion external subtitles might get out of sync in some cases."
+
+Only perform conversion for compatible and accessible media.
+
+Where possible, use remuxing rather than unnecessary re-encoding.
+
+File selection controls
+
+Include:
+
+- Select files to download
+- Select all
+
+The user must be able to choose individual resources or select all eligible resources.
+
+The selection state must be visible and accurate.
+
+Instruction note
+
+Display an orange information note similar to the reference:
+
+"Note: Always preview link using the Stream or Preview option from the 3 dot menu before downloading to avoid any issue (like no sound, blank screen etc) after download."
+
+Preserve the meaning and visibility of this warning.
+
+Detected resource list
+
+The resource list must scroll independently when necessary.
+
+Each resource row should show whatever real metadata is available:
+
+- File/media type icon
+- URL, truncated if long
+- Filename
+- Estimated size
+- Number of parts or segments, when known
+- Resolution, when known
+- Duration, when known
+- Three-dot overflow menu
+
+Support mixed file types, including video, audio, SRT, and VTT subtitles.
+
+For unavailable size information, show "unknown" rather than inventing a value.
+
+Bottom actions
+
+At the bottom of the popup, include:
+
+- CLEAR ALL
+- SORT
+- CLOSE
+
+Implement all three.
+
+CLEAR ALL
+
+Remove all currently detected entries from the list.
+
+SORT
+
+Allow a predictable sorting method, such as filename, file type, size, or resolution where the required metadata exists.
+
+CLOSE
+
+Close the popup and return to the browser without starting downloads.
+
+RESET
+
+Restore the default filter and selection state.
+
+Filter
+
+Allow users to filter the detected resources by relevant types, such as video, audio, subtitles, and other supported files.
+
+---
+
+11. Detected Resource Three-Dot Menu
+
+Every detected resource must have its own three-dot overflow control.
+
+Tapping it opens a contextual popup for that particular resource.
+
+Include these exact options:
+
+1. Stream
+2. Preview
+3. Download
+4. Remove link
+5. Copy download link
+6. Share link
+7. Show download link
+
+Every action must be implemented.
+
+Action details
+
+Stream: Open the selected accessible media resource in the appropriate playback experience without automatically adding it to downloads.
+
+Preview: Preview the selected resource before downloading.
+
+Download: Add the selected resource to the download manager with the correct metadata.
+
+Remove link: Remove the selected entry from the detected-resource list.
+
+Copy download link: Copy the actual resource URL to the clipboard.
+
+Share link: Open Android's native share interface with the actual URL.
+
+Show download link: Display the complete resource URL in a readable dialog, with a copy option.
+
+Do not display fake URLs or substitute a different resource's URL.
+
+---
+
+12. Popup Alert — Website New Windows and Redirects
+
+Implement the popup-confirmation dialog shown in the supplied screenshot.
+
+When a website attempts to open a new window or trigger a popup/new-tab navigation, do not silently open it.
+
+Show a confirmation dialog titled:
+
+POPUP ALERT!
+
+Display:
+
+- The current page URL.
+- The destination URL the website is trying to open.
+- Long URLs in a readable, safely truncated form, with an option to inspect or copy the complete address.
+
+Include these controls:
+
+- Settings/gear icon.
+- List/sort-style icon.
+- Open in background tab checkbox.
+- Close current tab after opening new tab checkbox.
+
+Include three buttons:
+
+PREVIEW
+
+NO
+
+YES
+
+Behavior
+
+PREVIEW:
+
+- Open a safe preview of the destination.
+- Do not silently replace the current page.
+
+NO:
+
+- Cancel the request.
+- Keep the current page unchanged.
+
+YES:
+
+- Open the destination only after user confirmation.
+- Respect the background-tab option.
+- If the close-current-tab option is selected, close the current tab only after the destination tab has successfully opened.
+
+The gear should open popup-related settings.
+
+The list/sort-style control should provide access to relevant popup/redirect records or controls.
+
+Do not automatically redirect users to unsolicited destinations.
+
+---
+
+13. Browser Privacy and Ad Blocking
+
+Provide browser privacy features inspired by modern mobile browsers and the researched 1DM feature set.
+
+Include:
+
+- Popup blocking
+- Advertisement blocking
+- Third-party tracker blocking
+- Per-website ad-block exceptions
+- Disable Adblocker on This Website
+- Browser history management
+- Clear cache
+- Clear cookies
+- Clear browsing data
+- Incognito mode
+- Website permissions management
+
+JavaScript must remain enabled by default because many modern websites require it.
+
+Provide controls for users to adjust website-specific behavior.
+
+Ad and tracker blocking must not break normal browsing unnecessarily.
+
+Explain when a site needs a blocking exception.
+
+Do not claim that every advertisement can be blocked. First-party and server-side advertisements may not be blockable through normal browser request filtering.
+
+---
+
+14. Download Manager
+
+UDM must have a proper download-management system.
+
+Provide a download screen accessible from the browser and main application navigation.
+
+The browser's download indicator should display a numeric count of resources or downloads according to its clearly defined state.
+
+When the user taps the detected-download indicator, show the File(s) detected popup described above.
+
+When the user starts a download, add it to the actual download manager.
+
+Support:
+
+- Start
+- Pause
+- Resume
+- Cancel
+- Retry
+- Remove
+- Multiple downloads
+- Download queue
+- Background downloads
+- Download notifications
+- Progress percentage
+- Downloaded size
+- Total size
+- Speed
+- Estimated remaining time
+- Download history
+- Error handling
+- File categorization
+- File opening and sharing
+
+Where supported by the server, implement reliable HTTP Range-based resume with correct ETag/If-Range handling.
+
+Only use segmented downloading when the server supports it and the resource is suitable.
+
+Do not corrupt files when downloads are interrupted.
+
+Persist download state so active and paused downloads can recover after application restarts.
+
+Use appropriate Android foreground-service and background-work mechanisms.
+
+---
+
+15. Advanced Download Features
+
+Include the following features as functional modules:
+
+- Website Grabber for supported accessible static media resources.
+- Batch Downloader for supported resource links and patterns.
+- Download scheduling.
+- Speed limiting.
+- Wi-Fi-only downloads.
+- Retry configuration.
+- Clipboard link detection.
+- Import download links from text files.
+- Export download links.
+- Proxy configuration, where supported.
+- Password-protected downloads when the user is authorized to access them.
+- MD5 checksum calculation.
+- Hidden/private download folder.
+- SD card storage using supported Android storage APIs.
+- File sorting and categorization.
+- Refreshing expired media links by revisiting the relevant webpage when possible.
+
+These functions should be organized logically in the interface and settings.
+
+Do not place every advanced feature directly on the browser screen.
+
+---
+
+16. Files Section
+
+Provide a dedicated Files area.
+
+Organize downloaded content by type:
+
+- Videos
+- Music
+- Images
+- Documents
+- Archives
+- Other files
+
+Provide:
+
+- File name
+- Size
+- Date
+- Type
+- Open
+- Share
+- Delete
+- Rename
+- Move, where permitted
+- Sort
+- Search
+
+Use Android MediaStore and Storage Access Framework appropriately.
+
+Avoid requesting unnecessary broad storage permissions.
+
+---
+
+17. Audio, Video, and Subtitle Handling
+
+Support accessible and technically compatible audio/video resources.
+
+Where a website exposes separate video and audio tracks:
+
+- Detect both resources.
+- Display their actual metadata.
+- Allow selection of the appropriate tracks.
+- Support compatible merging when technically possible.
+
+For subtitles:
+
+- Detect exposed SRT and VTT resources.
+- Show their actual filenames and URLs.
+- Allow separate subtitle downloads.
+- Preserve subtitle files when processing video.
+- Warn that conversion can affect subtitle synchronization.
+
+For HLS/M3U8:
+
+- Parse supported manifests.
+- Identify available variants and segments.
+- Display available resolutions and relevant metadata.
+- Download accessible segments in the correct sequence.
+- Reconstruct compatible output where possible.
+
+For MPEG-DASH:
+
+- Parse supported manifests and representations.
+- Handle accessible audio/video resources appropriately.
+
+Use a maintained, compatible media-processing solution. Do not introduce discontinued dependencies without a strong reason.
+
+Do not promise universal stream extraction.
+
+Do not bypass DRM, encrypted-stream protection, paywalls, authentication requirements, or website access restrictions.
+
+YouTube downloading must not be added as an unauthorized extraction feature.
+
+---
+
+18. Browser Tabs and Session Persistence
+
+The browser must properly manage multiple tabs.
+
+Implement:
+
+- New tab
+- Close tab
+- Close other tabs
+- Close all tabs
+- Tab switching
+- Tab reordering
+- Background tabs
+- Lazy tabs
+- Reload all tabs
+- Restore previous tabs
+- Remember tabs and exit browser
+- Remember tabs and exit app
+- Recently closed tabs, where feasible
+
+Persist tab metadata locally.
+
+Restore the last selected tab and its navigation state where technically possible.
+
+Private/incognito tabs must remain separate from normal session persistence.
+
+Do not load every restored tab simultaneously if doing so would cause memory pressure. Support lazy restoration.
+
+---
+
+19. Performance and Stability
+
+Performance is a major priority.
+
+The application must work smoothly on ordinary Android devices, including phones with 6 GB RAM.
+
+Requirements:
+
+- Avoid unnecessary libraries.
+- Avoid unnecessary background processes.
+- Avoid main-thread file and network operations.
+- Use bounded download concurrency.
+- Stream large files instead of loading them entirely into memory.
+- Avoid repeatedly scanning all storage on every launch.
+- Use lazy lists for large collections.
+- Reuse browser resources carefully.
+- Prevent WebView memory leaks.
+- Avoid unnecessary UI recompositions.
+- Keep animations restrained and smooth.
+- Make tab switching responsive.
+- Make the detected-file popup responsive even with many resources.
+- Prevent crashes when websites close tabs or request popups.
+- Handle network interruptions and application restarts.
+
+The application should not become heavy simply because it supports many features.
+
+---
+
+20. Technical Implementation Requirements
+
+Inspect the existing project's actual technology stack before modifying it.
+
+Preserve its working architecture where reasonable.
+
+If the existing project uses Kotlin and Jetpack Compose, continue with native Android Kotlin and Compose.
+
+Use clean separation between:
+
+- Browser UI
+- Browser tab/session management
+- Media detection
+- Resource filtering
+- Download management
+- File management
+- Persistence
+- Settings
+
+Use appropriate lifecycle-aware state management.
+
+Use local persistence for:
+
+- Browser settings
+- Menu arrangement
+- Tab arrangement
+- Bookmarks
+- Download state
+- Download history
+- Privacy settings
+
+Do not store sensitive website credentials in plain text.
+
+Use Android-compatible APIs and maintained dependencies.
+
+Avoid adding a second download engine when a suitable existing engine can be improved.
+
+---
+
+21. Exact Functional Acceptance Requirements
+
+Do not consider the redesign complete just because the screens look correct.
+
+Verify all of the following:
+
+1. The app launches directly into the browser.
+2. The UDM name and new branding appear correctly.
+3. The entire UI follows the embossed design direction.
+4. All text is visible and correctly aligned.
+5. Tapping the address bar selects the entire URL.
+6. The three-dot browser menu opens correctly.
+7. New Tab is its first entry.
+8. Incognito is its second entry.
+9. Menu items can be reordered and the order persists.
+10. The left tabs panel opens and closes correctly.
+11. Tab rows display real tab information.
+12. Long-press tab reordering changes the actual tab order.
+13. All five bottom toolbar controls work.
+14. The Action! popup appears centered over the tab panel.
+15. All eight Action! options work.
+16. Incognito sessions remain separate.
+17. Media detection displays actual accessible resources.
+18. The detected-resource count is correct.
+19. File(s) detected popup matches the supplied reference layout.
+20. Filters and resource selection work.
+21. TS conversion works for compatible resources.
+22. CLEAR ALL, SORT, RESET, and CLOSE work.
+23. All seven resource overflow actions work.
+24. Popup Alert appears for unsolicited popup/new-window requests.
+25. PREVIEW, NO, YES, and both checkboxes work.
+26. Downloads start and progress correctly.
+27. Pause/resume works where supported.
+28. Download state recovers after process restart.
+29. File management works.
+30. No important buttons are decorative or non-functional.
+
+Test with:
+
+- Multiple browser tabs.
+- Long page titles.
+- Long URLs.
+- Large detected-resource lists.
+- Mixed video/audio/subtitle resources.
+- Slow and interrupted networks.
+- Popup and redirect requests.
+- Empty and error states.
+- Small Android screens.
+- Different system font sizes.
+
+---
+
+22. Important Development Instructions
+
+Work systematically.
+
+Phase 1: Inspect the existing project and report the existing architecture and obsolete components.
+
+Phase 2: Implement the new UDM branding and embossed design system.
+
+Phase 3: Remove the old Home screen and make the browser the launch screen.
+
+Phase 4: Implement the browser header, address bar, menu, tab drawer, tab reordering, and Action! popup.
+
+Phase 5: Implement media detection and the File(s) detected popup.
+
+Phase 6: Implement the resource overflow menu and popup/redirect confirmation.
+
+Phase 7: Integrate the download manager, file manager, and advanced download functionality.
+
+Phase 8: Test all functionality, fix errors, optimize performance, and verify the final build.
+
+Do not stop after creating the visual UI.
+
+Do not leave TODO placeholders for core features.
+
+Do not use fake detection results to demonstrate functionality.
+
+If a feature has a technical limitation, implement the supported behavior and clearly document the limitation rather than pretending it works.
+
+Do not silently remove existing useful functionality without checking its role.
+
+Do not redesign unrelated components in a way that conflicts with the new UDM identity.
+
+Final goal: UDM must feel like a complete, premium, modern Android browser and download manager with a distinctive embossed interface, reliable browser behavior, genuine media detection, and a fully functional download system.
