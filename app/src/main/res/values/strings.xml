@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">Universal Downloader</string>
+    <string name="quick_download_label">Quick Download</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_browser">Browser</string>
+    <string name="nav_downloads">Downloads</string>
+    <string name="nav_files">Files</string>
+    <string name="nav_settings">Settings</string>
+
+    <string name="home_title">Universal Downloader</string>
+    <string name="home_subtitle">Paste any direct media or file URL to inspect formats and download</string>
+    <string name="paste_link_hint">Paste or type URL (https://...)</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_analyze">Analyze &amp; Download</string>
+    <string name="action_open_browser">Open Built-In Browser</string>
+    <string name="action_recent_downloads">Recent Downloads</string>
+
+    <string name="notification_channel_downloads">Active Downloads</string>
+    <string name="notification_channel_downloads_desc">Progress and status for active file and media downloads</string>
+    <string name="action_pause">Pause</string>
+    <string name="action_resume">Resume</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_retry">Retry</string>
+
+    <string name="error_empty_url">Enter or paste a URL to continue.</string>
+    <string name="error_invalid_url">Enter a valid HTTP or HTTPS URL.</string>
+    <string name="error_unsupported_scheme">Only HTTP and HTTPS links are supported.</string>
+</resources>

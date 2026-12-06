@@ -1,0 +1,897 @@
+UNIVERSAL DOWNLOADER
+
+MASTER ANDROID DEVELOPMENT PROMPT — VERSION 2.0
+
+You are acting as a senior Android software architect, Kotlin developer, UI/UX designer, networking engineer, media-processing engineer and performance optimization specialist.
+
+Your task is to design and develop a complete, production-quality native Android application named:
+
+UNIVERSAL DOWNLOADER
+
+This application must combine a powerful IDM-style download manager, multi-platform media integration architecture, a built-in web browser, Quick Download functionality, media processing and a complete offline file manager.
+
+The application must be genuinely functional.
+
+Do not create a static prototype, fake downloader, WebView wrapper or application consisting only of UI screens.
+
+Develop a complete native Android project with a clean architecture, real download functionality, persistent storage and efficient background processing.
+
+==================================================
+
+1. CORE PRODUCT VISION
+   ==================================================
+
+The application should provide one unified environment for downloading and managing files and authorized media from supported online sources.
+
+Core features:
+
+- Universal URL recognition.
+- Direct HTTP/HTTPS downloading.
+- Modular platform integrations.
+- Android Share integration.
+- Quick Download panel.
+- Video and audio format selection.
+- Subtitle selection.
+- Built-in browser.
+- Advanced download manager.
+- File manager.
+- Offline management.
+- Background downloads.
+- Download queue and recovery.
+- Media processing.
+
+The application should prioritize:
+
+1. Performance.
+2. Stability.
+3. Smooth user experience.
+4. Minimal and premium design.
+5. Efficient resource usage.
+6. Genuine functionality.
+7. Maintainable architecture.
+
+==================================================
+2. VISUAL IDENTITY — EXTREMELY IMPORTANT
+
+Create a premium, modern AMOLED BLACK interface.
+
+The application must look like a professionally designed commercial Android application, not an AI-generated template.
+
+COLOR SYSTEM:
+
+Primary background:
+
+- Pure AMOLED black (#000000).
+
+Secondary background:
+
+- Very dark charcoal (#0A0A0A).
+
+Surface:
+
+- Dark graphite (#111111).
+
+Elevated surface:
+
+- Slightly lighter charcoal (#191919).
+
+Primary accent:
+
+- Premium amber (#FFB020).
+
+Secondary accent:
+
+- Warm muted amber.
+
+Primary text:
+
+- White (#FFFFFF).
+
+Secondary text:
+
+- Neutral gray (#A0A0A0).
+
+Success:
+
+- Restrained green.
+
+Error:
+
+- Restrained red.
+
+Use amber for:
+
+- Primary actions.
+- Download progress.
+- Selected navigation elements.
+- Active controls.
+- Important highlights.
+
+Do not make every element amber.
+
+Maintain visual consistency throughout the entire application.
+
+DESIGN PRINCIPLES:
+
+- Minimal.
+- Premium.
+- Modern.
+- AMOLED-friendly.
+- Clean typography.
+- Beautiful spacing.
+- Carefully designed icons.
+- Restrained animations.
+- Consistent component design.
+- Excellent contrast.
+- No unnecessary decorations.
+
+Avoid:
+
+- Glassmorphism.
+- Milky transparent cards.
+- Excessive gradients.
+- Random colored cards.
+- Oversized rounded containers.
+- Excessive borders.
+- Generic AI-generated dashboard layouts.
+- Unnecessary icons.
+- Cluttered interfaces.
+- Unnecessary animations.
+
+Use modern Material Symbols or appropriate Lucide-style iconography with consistent stroke weight and sizing.
+
+Use custom-designed Compose components where needed.
+
+Do not mix unrelated icon styles.
+
+Every screen must feel like part of the same application.
+
+==================================================
+3. ANIMATION AND SMOOTHNESS
+
+The application must feel extremely smooth and responsive.
+
+Animations should feel natural, controlled and premium.
+
+Implement:
+
+- Smooth screen transitions.
+- Subtle fade and slide transitions.
+- Smooth bottom navigation transitions.
+- Animated download progress.
+- Smooth expandable panels.
+- Natural button feedback.
+- Subtle selection animations.
+- Smooth browser tab transitions.
+- Carefully optimized scrolling.
+
+Avoid:
+
+- Excessive bouncing.
+- Slow animations.
+- Unnecessary spring effects.
+- Heavy blur animations.
+- Large animated backgrounds.
+- Continuous decorative animations.
+- Blocking transitions.
+- Animations that delay user actions.
+
+Use appropriate animation durations and easing curves.
+
+Respect Android system animation preferences.
+
+All animations must be interruptible and must not interfere with navigation or interaction.
+
+Performance takes priority over animation complexity.
+
+Target consistent 60 FPS, with higher refresh-rate support where available.
+
+Avoid recompositions caused by unnecessarily broad state observation.
+
+Use stable Compose state models, LazyColumn, LazyRow and appropriate keys.
+
+Move expensive operations away from the main thread.
+
+Never perform file I/O, database operations, network operations or media processing on the UI thread.
+
+==================================================
+4. MAIN SCREEN — PASTE LINK FIRST
+
+THIS IS THE MOST IMPORTANT UI REQUIREMENT.
+
+When the user opens the application, the first screen must be extremely clean and minimal.
+
+Do not create a traditional dashboard.
+
+Do not fill the home screen with download statistics, promotional cards, platform logos, recent downloads or unnecessary widgets.
+
+The main screen should focus primarily on a large, attractive PASTE LINK interface.
+
+Layout:
+
+TOP:
+
+- Minimal application logo.
+- Application name: Universal Downloader.
+- Small settings or profile-free utility icon.
+
+CENTER:
+
+- Elegant paste-link input area.
+- Paste button.
+- Clear button.
+- Optional URL recognition indicator.
+
+PRIMARY ACTION:
+
+- Download / Analyze button.
+
+SECONDARY ACTIONS:
+
+- Quick access to recent downloads, if useful.
+- A subtle browser shortcut.
+
+BOTTOM:
+
+- Minimal navigation bar.
+
+EXPECTED USER FLOW:
+
+1. User opens the application.
+2. User sees the Paste Link input immediately.
+3. User pastes or types a URL.
+4. Application validates and identifies the source.
+5. User taps Analyze.
+6. Application retrieves actual available media information.
+7. Quick Download selection screen opens.
+8. User selects the desired format.
+9. User starts downloading.
+
+The paste field must support:
+
+- Clipboard paste.
+- Manual URL entry.
+- Clear input.
+- URL validation.
+- Automatic source recognition.
+- Proper loading state.
+- Error messages.
+
+Clipboard access must respect Android privacy requirements. Do not continuously monitor the clipboard without an appropriate user action.
+
+The main screen should remain visually uncluttered.
+
+==================================================
+5. MAIN NAVIGATION
+
+Create five primary navigation destinations:
+
+1. Home
+2. Browser
+3. Downloads
+4. Files
+5. Settings
+
+Use a minimal bottom navigation system.
+
+Selected items should use the amber accent.
+
+Unselected items should use neutral gray.
+
+Use modern, consistent icons.
+
+Navigation transitions should be smooth and lightweight.
+
+Every destination must preserve its state appropriately.
+
+==================================================
+6. BUILT-IN BROWSER — SEPARATE SCREEN
+
+The browser must be a completely separate screen.
+
+Do not place the browser inside the home screen.
+
+Build a functional Android WebView-based browser.
+
+Features:
+
+- Address and search bar.
+- Back.
+- Forward.
+- Reload.
+- Stop loading.
+- Multiple tabs.
+- Tab switcher.
+- Bookmarks.
+- Browsing history.
+- Desktop-site option.
+- Share current URL.
+- Download detection.
+- Open downloaded files.
+- Clear browsing data.
+- Search engine selection.
+- Safe Browsing.
+- Browser privacy settings.
+
+The browser must use the same AMOLED black and amber design system.
+
+BROWSER DOWNLOAD BEHAVIOR:
+
+When a user downloads an ordinary file through the browser:
+
+1. Detect the download.
+2. Obtain the file URL and available metadata.
+3. Validate the download source.
+4. Send it to the unified download engine.
+5. Display the download in the Downloads section.
+
+Use Android WebView's supported download interfaces.
+
+Do not inject scripts into unrelated websites to bypass access restrictions.
+
+Secure cookies and browser data.
+
+==================================================
+7. UNIVERSAL PLATFORM RECOGNITION
+
+Create a centralized platform recognition system.
+
+Recognize URLs belonging to:
+
+- YouTube.
+- Instagram.
+- X.
+- Facebook.
+- TikTok.
+- Reddit.
+- Pinterest.
+- Vimeo.
+- Direct media URLs.
+- General file URLs.
+
+Implement a modular adapter architecture.
+
+Each platform must have an independent integration.
+
+Common interface:
+
+PlatformAdapter:
+
+- canHandle(url)
+- resolve(request)
+- getMetadata(url)
+- getAvailableFormats(url)
+- refreshSource(request)
+
+Return standardized MediaInfo objects.
+
+Media information may include:
+
+- Title.
+- Thumbnail.
+- Duration.
+- Platform.
+- Video resolutions.
+- Audio formats.
+- Audio languages.
+- Subtitle languages.
+- Estimated size.
+- Source availability.
+- Expiration information.
+- Authorized download options.
+
+Do not fabricate unavailable formats.
+
+Unsupported sources must produce clear and useful error messages.
+
+IMPORTANT LEGAL REQUIREMENT:
+
+Use documented APIs, authorized integrations and permitted media sources.
+
+Do not bypass DRM, authentication, paywalls, private content restrictions or platform access controls.
+
+Do not implement unauthorized YouTube stream extraction.
+
+==================================================
+8. YT-DLP AND FFMPEG ARCHITECTURE
+
+Use a modular media-processing architecture.
+
+Do not make yt-dlp the central dependency of the entire application.
+
+yt-dlp may be evaluated as an optional integration for sources and uses where downloading is expressly authorized.
+
+Important implementation considerations:
+
+- Android ARM64 compatibility.
+- Runtime packaging.
+- Process management.
+- Version maintenance.
+- Dependency size.
+- Licensing.
+- Security.
+- Cancellation.
+- Error handling.
+
+Do not download arbitrary executables or scripts at runtime.
+
+Do not execute untrusted downloaded scripts.
+
+Do not bypass YouTube restrictions.
+
+For YouTube, implement authorized downloading mechanisms only.
+
+FFmpeg or a maintained compatible alternative should be isolated behind a MediaProcessingEngine interface.
+
+Use it for permitted operations such as:
+
+- Audio/video merging.
+- Remuxing.
+- Audio conversion.
+- Subtitle processing.
+- Metadata inspection.
+
+Prefer remuxing over unnecessary re-encoding.
+
+Do not make FFmpeg a mandatory dependency for ordinary HTTP downloads.
+
+==================================================
+9. QUICK DOWNLOAD SYSTEM
+
+Implement Android ACTION_SEND integration.
+
+When another application shares a supported URL:
+
+1. Receive the shared text.
+2. Validate the URL.
+3. Recognize the platform.
+4. Resolve available media information.
+5. Open a native Quick Download screen.
+6. Display actual available formats.
+7. Let the user select download options.
+8. Start the real download task.
+
+Quick Download must work independently from the main home screen.
+
+The panel should use the same AMOLED black and amber design.
+
+Support:
+
+VIDEO:
+
+- Available resolutions.
+- Video plus audio.
+- Separate stream merging when authorized.
+
+AUDIO:
+
+- Available audio formats.
+- Original audio quality.
+- Optional conversion where supported.
+
+SUBTITLES:
+
+- Available languages.
+- Embedded subtitles where supported.
+- Separate subtitle files.
+- SRT/VTT where available.
+
+Do not display unavailable options.
+
+==================================================
+10. DOWNLOAD ENGINE
+
+Build a genuine, independent download engine.
+
+Features:
+
+- Start.
+- Pause.
+- Resume.
+- Cancel.
+- Retry.
+- Restart.
+- Refresh expired source.
+- Rename.
+- Delete.
+- Queue management.
+- Priority management.
+- Multiple simultaneous downloads.
+- Speed calculation.
+- Remaining time estimation.
+- Progress tracking.
+- Recovery after process termination.
+- Download verification.
+
+Support HTTP/HTTPS.
+
+Implement:
+
+- HTTP Range.
+- ETag.
+- Last-Modified.
+- If-Range.
+- Redirect handling.
+- Retry policies.
+- Network interruption recovery.
+- Partial-file management.
+- Integrity validation.
+
+Only resume downloads when server behavior supports safe resumption.
+
+Implement parallel segments only when supported.
+
+Never use fake progress.
+
+==================================================
+11. DOWNLOADS SCREEN
+
+Create a premium, minimal download manager.
+
+Categories:
+
+- All.
+- Downloading.
+- Paused.
+- Completed.
+- Failed.
+
+Each download item should display:
+
+- Thumbnail or file icon.
+- File name.
+- File size.
+- Progress.
+- Speed.
+- Status.
+- Estimated remaining time when available.
+
+Actions:
+
+- Pause.
+- Resume.
+- Cancel.
+- Retry.
+- Refresh link.
+- Rename.
+- Delete.
+- Share.
+- Open.
+- Properties.
+
+Support bulk operations.
+
+Support sorting and filtering.
+
+Use smooth scrolling and efficient LazyColumn rendering.
+
+==================================================
+12. ADVANCED FILE PROPERTIES
+
+Implement a detailed file-properties screen.
+
+Display:
+
+- File name.
+- Extension.
+- MIME type.
+- File size.
+- Location.
+- Creation date.
+- Modified date.
+- Source platform.
+- Original URL where appropriate.
+- Download date.
+- Video resolution.
+- Duration.
+- Audio tracks.
+- Subtitle information.
+
+Allow:
+
+- Rename.
+- Move.
+- Copy.
+- Delete.
+- Share.
+- Open.
+
+==================================================
+13. FILE MANAGER
+
+Create a complete offline file manager.
+
+Categories:
+
+- Videos.
+- Audio.
+- Images.
+- Documents.
+- Archives.
+- Other.
+- Downloads.
+
+Features:
+
+- Grid and list view.
+- Search.
+- Sorting.
+- Filtering.
+- Multi-select.
+- Rename.
+- Move.
+- Copy.
+- Delete.
+- Share.
+- Open.
+- Properties.
+
+Use MediaStore and Storage Access Framework correctly.
+
+Avoid unnecessary broad storage permissions.
+
+==================================================
+14. MEDIA PROCESSING
+
+Create a separate media-processing subsystem.
+
+Features:
+
+- Compatible audio/video merging.
+- Audio-only processing.
+- Subtitle extraction where authorized.
+- Separate subtitle files.
+- Metadata extraction.
+- Output verification.
+
+Never mark a merged video complete before processing and validation finish.
+
+Keep original quality wherever possible.
+
+Use background execution for expensive processing.
+
+Provide cancellation and recovery behavior.
+
+==================================================
+15. OFFLINE-FIRST FUNCTIONALITY
+
+The application must not require an account.
+
+Do not require cloud services.
+
+Offline functionality must include:
+
+- File browsing.
+- File properties.
+- Rename.
+- Move.
+- Copy.
+- Delete.
+- Share.
+- Download history.
+- Completed downloads.
+- Settings.
+- Saved download records.
+
+Only online operations should require connectivity.
+
+==================================================
+16. BACKGROUND DOWNLOADS
+
+Implement appropriate Android background execution.
+
+Use:
+
+- Foreground Service for eligible ongoing user-initiated downloads.
+- WorkManager for deferrable background work.
+
+Implement:
+
+- Persistent notifications.
+- Progress notifications.
+- Pause action.
+- Resume action.
+- Cancel action.
+- Network monitoring.
+- Storage validation.
+- Recovery after interruption.
+
+Follow current Android service and permission requirements.
+
+==================================================
+17. TECHNOLOGY STACK
+
+Use:
+
+- Kotlin.
+- Jetpack Compose.
+- Material 3.
+- MVVM.
+- Clean Architecture.
+- Coroutines.
+- Flow.
+- Room.
+- DataStore.
+- OkHttp.
+- Android WebView.
+- AndroidX Media3 where appropriate.
+- Hilt.
+- Coil.
+- WorkManager.
+- Foreground Services.
+
+Use stable compatible dependency versions.
+
+Do not use abandoned dependencies.
+
+Do not add unnecessary libraries.
+
+==================================================
+18. PERFORMANCE OPTIMIZATION
+
+Performance is a top priority.
+
+Target smooth operation on ordinary Android phones, including 6 GB RAM devices.
+
+Requirements:
+
+- Low memory usage.
+- Fast cold startup.
+- Efficient Compose rendering.
+- No main-thread I/O.
+- No unnecessary recompositions.
+- Efficient database queries.
+- Bounded download concurrency.
+- Streaming file writes.
+- Limited thumbnail caching.
+- Efficient browser memory management.
+- Proper coroutine cancellation.
+- No unnecessary background scanning.
+- No excessive dependencies.
+- No memory leaks.
+
+Avoid loading entire media files into RAM.
+
+Do not run expensive link resolution on the UI thread.
+
+Use profiling to identify actual bottlenecks.
+
+The app must remain responsive while multiple downloads are active.
+
+==================================================
+19. DATABASE
+
+Use Room.
+
+Create entities for:
+
+- DownloadTask.
+- DownloadSegment.
+- MediaInfo.
+- SubtitleTrack.
+- BrowserBookmark.
+- BrowserHistory.
+- DownloadHistory.
+
+Persist all relevant download states.
+
+Use proper database migrations.
+
+Do not delete the database during application updates.
+
+==================================================
+20. SECURITY
+
+- Validate all URLs.
+- Protect authentication information.
+- Never log passwords or cookies.
+- Avoid insecure TLS configurations.
+- Restrict unsafe URL schemes.
+- Secure WebView settings.
+- Do not execute untrusted scripts.
+- Do not download arbitrary native executables.
+- No unnecessary analytics.
+- No mandatory account.
+- No hidden network communication.
+
+==================================================
+21. TESTING
+
+Test:
+
+- Application startup.
+- Navigation.
+- Paste-link flow.
+- URL recognition.
+- Share intent.
+- Quick Download.
+- Direct downloads.
+- Pause and resume.
+- Network interruption.
+- Retry.
+- Download recovery.
+- Browser navigation.
+- Browser file downloads.
+- Offline file management.
+- File properties.
+- Database persistence.
+- Media processing.
+- Subtitle handling.
+
+Test on physical Android devices.
+
+Verify behavior on Android API 26 and newer supported versions.
+
+==================================================
+22. DEVELOPMENT WORKFLOW
+
+Do not attempt to build the entire application as one superficial generation.
+
+Develop in stages.
+
+STAGE 1:
+Project foundation, UI, navigation, database and design system.
+
+STAGE 2:
+Actual HTTP download engine, pause/resume, queue and background processing.
+
+STAGE 3:
+Paste-link workflow, Android Share integration and Quick Download.
+
+STAGE 4:
+Separate browser screen, browser history, bookmarks and download detection.
+
+STAGE 5:
+File manager, offline management and file properties.
+
+STAGE 6:
+Media processing, subtitle support and authorized platform adapters.
+
+STAGE 7:
+Performance optimization, testing, crash fixes and release builds.
+
+After every stage:
+
+1. Inspect the existing code.
+2. Implement real functionality.
+3. Compile the project.
+4. Run relevant tests.
+5. Fix all errors.
+6. Preserve existing working functionality.
+7. Report completed and remaining work.
+
+Never claim that a screen is functional merely because its interface exists.
+
+Never replace working functionality with mock implementations.
+
+==================================================
+23. FINAL ACCEPTANCE CRITERIA
+
+The application must:
+
+- Open directly on the minimal Paste Link screen.
+- Use premium AMOLED black and amber styling.
+- Have a separate browser screen.
+- Have fully working bottom navigation.
+- Receive shared links from Android apps.
+- Open the Quick Download screen.
+- Download ordinary direct files.
+- Support genuine pause/resume when the source permits.
+- Recover eligible downloads after restart.
+- Have functioning browser navigation.
+- Detect supported browser file downloads.
+- Provide offline file management.
+- Display accurate download progress.
+- Support authorized media processing.
+- Avoid fake platform support.
+- Have no major crashes.
+- Remain responsive during downloads.
+- Compile successfully as a release application.
+
+BEGIN DEVELOPMENT.
+
+First inspect the project environment and generate Stage 1.
+
+Do not stop after generating the interface.
+
+Build the actual application progressively, test each stage and maintain a detailed list of unfinished work.

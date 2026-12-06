@@ -1,0 +1,515 @@
+UNIVERSAL DOWNLOADER
+
+ADVANCED BUILT-IN BROWSER — AD BLOCKING + VIDEO DETECTION
+
+Act as a senior Android browser developer and Kotlin engineer.
+
+Implement a complete, advanced, customizable built-in browser inside the existing Universal Downloader Android application.
+
+IMPORTANT:
+This is an implementation task for the browser module only.
+
+Do not redesign the entire application.
+Do not modify unrelated screens.
+Do not break the existing download manager, database, navigation, Quick Download system or application architecture.
+
+Integrate everything into the existing project.
+
+The browser must use the existing AMOLED BLACK and AMBER design system.
+
+==================================================
+
+1. BROWSER DESIGN
+   ==================================================
+
+Create a premium, modern, minimal browser interface.
+
+Visual identity:
+
+- AMOLED black background (#000000).
+- Dark charcoal surfaces.
+- Amber primary accent (#FFB020).
+- White primary text.
+- Neutral gray secondary text.
+- Modern consistent icons.
+- Smooth transitions.
+- Minimal controls.
+- No unnecessary cards.
+- No glassmorphism.
+- No excessive animations.
+
+The browser must look like a professionally designed mobile browser.
+
+==================================================
+2. TOP TOOLBAR — IMPORTANT
+
+Create a compact browser toolbar.
+
+Layout:
+
+LEFT:
+
+- Back button.
+
+CENTER:
+
+- URL/search bar.
+- Security indicator.
+- Loading indicator.
+
+RIGHT:
+
+- Dedicated DOWNLOAD button.
+- Tab switcher.
+- Three-dot menu.
+
+The DOWNLOAD BUTTON must always be visible in the top toolbar.
+
+Use a modern download icon.
+
+When downloadable media is detected:
+
+- Display an amber notification indicator.
+- Optionally show the number of detected media items.
+- Animate the icon subtly.
+- Do not use intrusive popups.
+
+When the user taps DOWNLOAD:
+
+Open a native bottom sheet or dedicated media-download panel.
+
+Show detected downloadable items.
+
+The panel must display:
+
+- Media thumbnail when available.
+- Filename or page title.
+- Media type.
+- Duration when available.
+- Resolution when available.
+- MIME type.
+- Estimated size when available.
+- Download availability.
+
+Allow the user to select an item and send it to the existing Universal Download Engine.
+
+Do not create a separate download engine.
+
+==================================================
+3. INTELLIGENT VIDEO DETECTION
+
+Implement a media-detection subsystem.
+
+The browser should detect supported video and media resources loaded by websites.
+
+Detection methods may include:
+
+1. WebView DownloadListener.
+2. Supported media resource request observation.
+3. Appropriate WebView callbacks.
+4. Page navigation and media metadata observation.
+5. HTML5 media information exposed through permitted page interaction.
+6. Browser-managed download events.
+
+Recognize supported formats where available:
+
+- MP4.
+- WebM.
+- M4V.
+- MOV.
+- MP3.
+- M4A.
+- AAC.
+- WAV.
+- OGG.
+- HLS playlists where authorized.
+- DASH manifests where authorized.
+
+For each detected resource, obtain available information:
+
+- URL.
+- MIME type.
+- Filename.
+- Content length.
+- Resolution when available.
+- Duration when available.
+- Resource type.
+
+Do not assume that every detected network request is a downloadable video.
+
+Filter out:
+
+- Tracking requests.
+- Advertising requests.
+- Analytics.
+- Thumbnails where not relevant.
+- Unrelated scripts.
+- Fonts.
+- Unrelated images.
+
+Avoid duplicate media entries.
+
+Merge repeated detection events into a single media item.
+
+Provide a clear detection state:
+
+- No media detected.
+- Detecting media.
+- Media found.
+- Download available.
+- Download unavailable.
+
+IMPORTANT SECURITY AND COMPATIBILITY REQUIREMENTS:
+
+- Do not bypass DRM.
+- Do not extract protected video streams.
+- Do not bypass authentication.
+- Do not circumvent paywalls.
+- Do not bypass website security restrictions.
+- Do not inject scripts to defeat anti-download protections.
+- Respect website permissions and platform policies.
+
+Some websites may not expose directly downloadable media. Display an informative message in these situations.
+
+==================================================
+4. DOWNLOAD MEDIA PANEL
+
+When the user taps the top DOWNLOAD icon, show a premium native Compose bottom sheet.
+
+The panel should show all supported detected media items.
+
+Each item must contain:
+
+- Thumbnail.
+- Title.
+- File type.
+- Resolution where available.
+- Estimated size where available.
+- Download button.
+
+When the user selects an item:
+
+Pass its validated source information to the existing download manager.
+
+For media requiring additional authorized resolution, use the existing platform adapter architecture.
+
+Do not invent quality options.
+
+Do not show false download availability.
+
+For supported HLS or DASH resources, use an authorized media-processing workflow and the existing media-processing architecture.
+
+==================================================
+5. AD BLOCKING ENGINE
+
+Implement a configurable ad-blocking subsystem.
+
+Use a maintained and responsibly sourced domain-based filter list.
+
+Support:
+
+- Advertising domains.
+- Tracking domains.
+- Analytics domains.
+- Known malicious advertising domains.
+- Known intrusive popup domains.
+
+Use a lightweight local filtering engine.
+
+Do not make a remote filtering service mandatory.
+
+The ad blocker should operate locally.
+
+Implement filtering at the browser networking layer where technically supported.
+
+Use WebView request interception carefully.
+
+Do not claim that WebView request interception can block every type of advertisement.
+
+Support filter-list updates with:
+
+- Version tracking.
+- Update validation.
+- Safe fallback.
+- Last-known-good filter data.
+- Manual refresh.
+- Automatic refresh when configured.
+
+Do not download untrusted filter configurations without validation.
+
+==================================================
+6. CUSTOMIZABLE AD BLOCKING SETTINGS
+
+Create a dedicated Ad Blocking settings screen.
+
+Options:
+
+- Enable Ad Blocking.
+- Block Advertising Domains.
+- Block Tracking Domains.
+- Block Analytics.
+- Block Popup Windows.
+- Block Known Malicious Advertising Domains.
+- Enable Filter Lists.
+- Update Filter Lists.
+- Reset Filter Settings.
+
+Each option must be independently configurable where appropriate.
+
+Provide a master toggle.
+
+When disabled, restore normal website resource behavior subject to browser security protections.
+
+Persist settings using DataStore.
+
+==================================================
+7. SCRIPT BLOCKING ENGINE
+
+Implement configurable script control.
+
+Important: Do not break every website by globally disabling JavaScript by default.
+
+Create separate controls for:
+
+- Enable JavaScript.
+- Block Third-Party Scripts.
+- Block Known Tracking Scripts.
+- Block Known Advertising Scripts.
+- Block Popups.
+- Restrict Unnecessary Third-Party Resources.
+
+Provide clear explanations for each setting.
+
+SCRIPT BLOCKING MODES:
+
+NORMAL MODE:
+
+- JavaScript enabled.
+- Known ad and tracking resources filtered.
+- Normal website compatibility.
+
+STRICT MODE:
+
+- Stronger tracking and third-party script filtering.
+- Some website features may stop working.
+
+CUSTOM MODE:
+
+- User selects individual protections.
+
+JAVASCRIPT MASTER SWITCH:
+
+- Allow the user to turn JavaScript completely off.
+- Explain that some websites may stop working.
+
+Use WebView settings and appropriate request filtering.
+
+Do not inject arbitrary JavaScript into third-party websites.
+
+Do not silently execute scripts on pages.
+
+When a setting changes, apply it appropriately to the browser and existing tabs.
+
+Persist all preferences.
+
+==================================================
+8. WEBSITE EXCEPTIONS
+
+Create a customizable website exception system.
+
+The user must be able to:
+
+- Allow ads on a particular website.
+- Disable ad blocking for a website.
+- Allow JavaScript for a website.
+- Disable JavaScript for a website.
+- Allow third-party scripts for a website.
+- Restore default settings for a website.
+
+Support a per-domain configuration.
+
+Make the interface simple.
+
+Show which protection settings are active on the current website.
+
+Do not allow website exceptions to disable core browser security protections.
+
+==================================================
+9. PRIVACY AND TRACKING PROTECTION
+
+Implement privacy controls.
+
+Features:
+
+- Block known trackers.
+- Block known advertising domains.
+- Clear browsing history.
+- Clear cache.
+- Clear cookies.
+- Clear website data.
+- Private browsing mode.
+- Disable unnecessary telemetry.
+- Secure WebView settings.
+
+Do not collect browsing history externally.
+
+Do not transmit visited URLs to third-party analytics services.
+
+Keep browser data local.
+
+==================================================
+10. BROWSER SETTINGS INTERFACE
+
+Create a dedicated browser settings page with the following sections:
+
+GENERAL:
+
+- Search engine.
+- Homepage.
+- Default desktop/mobile mode.
+- Download directory.
+- Startup behavior.
+
+AD BLOCKING:
+
+- Master toggle.
+- Advertising filters.
+- Tracking filters.
+- Popup blocking.
+- Filter-list management.
+
+SCRIPT CONTROL:
+
+- JavaScript master switch.
+- Third-party script blocking.
+- Tracking script blocking.
+- Strict mode.
+- Custom mode.
+
+VIDEO DETECTION:
+
+- Enable media detection.
+- Show download indicator.
+- Automatically show media panel when media is detected.
+- Ignore small media resources.
+- Deduplicate media.
+- Clear detected media history.
+
+PRIVACY:
+
+- Clear history.
+- Clear cookies.
+- Clear cache.
+- Private browsing.
+
+All settings must be functional and persistent.
+
+==================================================
+11. PERFORMANCE
+
+The browser must remain lightweight.
+
+Requirements:
+
+- Efficient WebView lifecycle management.
+- Avoid unnecessary WebView recreation.
+- Avoid repeated URL interception work.
+- Use efficient local filter lookups.
+- Cache filter data.
+- Avoid blocking the main thread.
+- Limit memory usage.
+- Clean up unused tabs.
+- Avoid excessive background processing.
+- Debounce repeated media events.
+- Prevent duplicate download notifications.
+
+The browser must remain smooth when loading complex websites.
+
+Do not introduce stutters when the ad blocker is active.
+
+==================================================
+12. TESTING
+
+Test:
+
+- Normal websites.
+- JavaScript-heavy websites.
+- Websites with advertising.
+- Websites with popup behavior.
+- Direct MP4 downloads.
+- Supported audio resources.
+- Supported media detection.
+- Multiple detected videos.
+- Duplicate detection.
+- Download button behavior.
+- Filter-list updates.
+- Website exceptions.
+- JavaScript settings.
+- Strict mode.
+- Private browsing.
+- Browser navigation.
+- Tab switching.
+- Network interruption.
+
+Test on real Android devices.
+
+==================================================
+13. INTEGRATION REQUIREMENTS
+
+Integrate the browser with the existing application.
+
+Use the existing:
+
+- Navigation architecture.
+- Download Engine.
+- DownloadTask model.
+- MediaInfo model.
+- Storage layer.
+- DataStore.
+- Design system.
+- Theme.
+- Dependency injection.
+
+Do not create duplicate implementations of existing services.
+
+The browser download button must use the same actual download engine as the Paste Link screen and Quick Download feature.
+
+The browser must remain a separate navigation destination.
+
+==================================================
+14. FINAL ACCEPTANCE CRITERIA
+
+The browser is complete only when:
+
+- It loads normal websites.
+- It has a working top download button.
+- It detects supported downloadable media.
+- It displays detected media in a native panel.
+- It sends selected downloads to the existing engine.
+- Ad blocking works with configurable filters.
+- Tracking blocking works where supported.
+- JavaScript can be disabled.
+- Third-party script filtering is configurable.
+- Website exceptions work.
+- Settings persist after restart.
+- Browser security is maintained.
+- No major performance regressions occur.
+- The application still compiles successfully.
+
+IMPORTANT:
+
+Inspect the existing project before implementing.
+
+Modify only the required browser-related files and necessary shared interfaces.
+
+Preserve all working application features.
+
+Do not redesign the main Paste Link screen.
+
+Do not replace the existing download engine.
+
+Do not use fake media detection or fake ad-blocking statistics.
+
+Implement the actual functionality and test it.
+
+Begin implementation.
