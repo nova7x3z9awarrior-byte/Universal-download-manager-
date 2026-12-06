@@ -7,6 +7,13 @@
     <string name="nav_files">Files</string>
     <string name="nav_settings">Settings</string>
 
+    <string name="home_title">UDM</string>
+    <string name="home_subtitle">Paste a supported media link to inspect available downloads.</string>
+    <string name="paste_link_hint">Paste URL here</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_paste">Paste</string>
+    <string name="action_analyze">Analyze</string>
+
     <string name="notification_channel_downloads">UDM Active Downloads</string>
     <string name="notification_channel_downloads_desc">Progress and status for active UDM file and media downloads</string>
     <string name="action_pause">Pause</string>
