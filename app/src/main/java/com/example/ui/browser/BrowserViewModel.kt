@@ -37,7 +37,7 @@ import java.util.UUID
 data class BrowserTabState(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "New Tab",
-    val url: String = "https://duckduckgo.com",
+    val url: String = "https://www.google.com",
     val isLoading: Boolean = false,
     val progress: Int = 0,
     val canGoBack: Boolean = false,
@@ -45,7 +45,7 @@ data class BrowserTabState(
     val isDesktopMode: Boolean = false,
     val isPrivate: Boolean = false,
     val isLoaded: Boolean = true,
-    val urlStack: List<String> = listOf("https://duckduckgo.com"),
+    val urlStack: List<String> = listOf("https://www.google.com"),
     val blockedRequestsCount: Int = 0
 )
 
@@ -291,15 +291,10 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
     }
 
     fun normalizeUrlOrSearch(input: String): String {
-        val trimmed = input.trim()
-        if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
-            return trimmed
-        }
-        if (!trimmed.contains(' ') && trimmed.contains('.') && !trimmed.endsWith('.')) {
-            return "https://$trimmed"
-        }
-        val encoded = URLEncoder.encode(trimmed, "UTF-8")
-        return settings.value.searchEngine.searchUrlTemplate.replace("%s", encoded)
+        return UrlValidator.buildNavigationOrSearchUrl(
+            rawInput = input,
+            searchUrlTemplate = settings.value.searchEngine.searchUrlTemplate
+        )
     }
 
     fun updateTab(tabId: String, transform: (BrowserTabState) -> BrowserTabState) {
@@ -394,6 +389,7 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
               } catch (e) { return '[]'; }
             })();
         """.trimIndent()
+        val ua = runCatching { wv.settings.userAgentString }.getOrNull()
         wv.evaluateJavascript(js) { raw ->
             if (!raw.isNullOrBlank() && raw != "null") {
                 mediaDetector.registerDomMediaJson(
@@ -401,7 +397,8 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
                     pageUrl = tab.url,
                     pageTitle = tab.title,
                     jsonArrayRaw = raw,
-                    settings = settings.value
+                    settings = settings.value,
+                    userAgent = ua
                 )
             }
         }
@@ -492,9 +489,11 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
                     totalBytes = media.contentLengthBytes ?: -1L,
                     resolution = media.resolution,
                     durationMs = media.durationMs,
+                    audioTrackUrl = media.audioTrackUrl,
                     convertTsToMp4Aac = convertTsToMp4Aac,
                     sourcePageUrl = media.pageUrl,
-                    refererUrl = media.pageUrl.takeIf { it.isNotBlank() }
+                    refererUrl = media.pageUrl.takeIf { it.isNotBlank() },
+                    customHeadersJson = media.requestHeadersJson
                 )
             )
             onDone(false)
@@ -518,9 +517,11 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
                     totalBytes = media.contentLengthBytes ?: -1L,
                     resolution = media.resolution,
                     durationMs = media.durationMs,
+                    audioTrackUrl = media.audioTrackUrl,
                     convertTsToMp4Aac = convertTsToMp4Aac,
                     sourcePageUrl = media.pageUrl,
-                    refererUrl = media.pageUrl.takeIf { it.isNotBlank() }
+                    refererUrl = media.pageUrl.takeIf { it.isNotBlank() },
+                    customHeadersJson = media.requestHeadersJson
                 )
             }
             container.downloadEngine.enqueueBatch(reqs)
@@ -533,6 +534,7 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
         contentDisposition: String?,
         mimeType: String?,
         contentLength: Long,
+        userAgent: String? = null,
         onDone: (wasRefresh: Boolean) -> Unit = {}
     ) {
         val tab = _tabs.value.firstOrNull { it.id == tabId }
@@ -543,7 +545,8 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
             pageTitle = tab?.title ?: "",
             contentDisposition = contentDisposition,
             mimeType = mimeType,
-            contentLength = contentLength
+            contentLength = contentLength,
+            userAgent = userAgent
         )
         enqueueDetectedMedia(media, onDone = onDone)
     }

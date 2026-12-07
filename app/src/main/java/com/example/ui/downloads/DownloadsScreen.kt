@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -99,6 +100,8 @@ import com.example.download.TaskSettingsUpdate
 import com.example.files.FilePropertiesDetail
 import com.example.ui.components.EmbossedSurface
 import com.example.ui.components.FilePropertiesSheetContent
+import com.example.ui.player.UdmMediaPlayerDialog
+import com.example.ui.player.isPlayableMediaFile
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CharcoalElevated
@@ -350,6 +353,7 @@ fun DownloadsScreen(
     var showGrabberDialog by remember { mutableStateOf(false) }
     var detectedClipUrl by remember { mutableStateOf<String?>(null) }
     var dismissedClipUrl by remember { mutableStateOf<String?>(null) }
+    var playerTask by remember { mutableStateOf<DownloadTaskEntity?>(null) }
 
     fun copyTextToClipboard(label: String, value: String, toastMessage: String) {
         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
@@ -366,7 +370,13 @@ fun DownloadsScreen(
 
     fun openCompletedFile(task: DownloadTaskEntity) {
         val f = File(task.destinationPath)
-        if (f.exists()) {
+        if (!f.exists()) {
+            Toast.makeText(context, "File not found on storage.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (isPlayableMediaFile(task.fileName, task.mimeType)) {
+            playerTask = task
+        } else {
             runCatching {
                 context.startActivity(
                     viewModel.container.fileManagerRepository.buildOpenIntent(f, task.mimeType)
@@ -374,8 +384,6 @@ fun DownloadsScreen(
             }.onFailure {
                 Toast.makeText(context, "No viewer available for ${task.mimeType}", Toast.LENGTH_SHORT).show()
             }
-        } else {
-            Toast.makeText(context, "File not found on storage.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -936,6 +944,26 @@ fun DownloadsScreen(
                 viewModel.delete(task.id, alsoDeleteFile)
                 deleteTarget = null
             }
+        )
+    }
+
+    playerTask?.let { task ->
+        val file = File(task.destinationPath)
+        UdmMediaPlayerDialog(
+            title = task.fileName,
+            mediaUrl = Uri.fromFile(file).toString(),
+            mimeType = task.mimeType,
+            isStreamMode = false,
+            onExternalOpen = {
+                runCatching {
+                    context.startActivity(
+                        viewModel.container.fileManagerRepository.buildOpenIntent(file, task.mimeType)
+                    )
+                }.onFailure {
+                    Toast.makeText(context, "No external player available.", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { playerTask = null }
         )
     }
 

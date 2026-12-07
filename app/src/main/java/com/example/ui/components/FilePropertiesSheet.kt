@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -53,6 +54,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.files.FileManagerRepository
 import com.example.files.FilePropertiesDetail
+import com.example.ui.player.UdmMediaPlayerDialog
+import com.example.ui.player.isPlayableMediaFile
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmbossedBorder
 import com.example.ui.theme.EmbossedDivider
@@ -86,6 +89,7 @@ fun FilePropertiesSheetContent(
 
     var showRenameDialog by remember { mutableStateOf(false) }
     var showFolderAction by remember { mutableStateOf<String?>(null) }
+    var showInlinePlayer by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -184,7 +188,11 @@ fun FilePropertiesSheetContent(
             Button(
                 onClick = {
                     val file = File(item.path)
-                    if (file.exists()) {
+                    if (!file.exists()) {
+                        Toast.makeText(context, "File not found on storage.", Toast.LENGTH_SHORT).show()
+                    } else if (isPlayableMediaFile(item.name, item.mimeType)) {
+                        showInlinePlayer = true
+                    } else {
                         runCatching {
                             context.startActivity(fileManager.buildOpenIntent(file, item.mimeType))
                         }.onFailure {
@@ -246,6 +254,24 @@ fun FilePropertiesSheetContent(
                 Text("Delete", color = ErrorRed)
             }
         }
+    }
+
+    if (showInlinePlayer) {
+        val file = File(item.path)
+        UdmMediaPlayerDialog(
+            title = item.name,
+            mediaUrl = Uri.fromFile(file).toString(),
+            mimeType = item.mimeType,
+            isStreamMode = false,
+            onExternalOpen = {
+                runCatching {
+                    context.startActivity(fileManager.buildOpenIntent(file, item.mimeType))
+                }.onFailure {
+                    Toast.makeText(context, "No app installed to open ${item.mimeType}", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { showInlinePlayer = false }
+        )
     }
 
     if (showRenameDialog) {

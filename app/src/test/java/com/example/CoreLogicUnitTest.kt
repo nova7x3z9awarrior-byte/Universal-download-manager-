@@ -233,5 +233,71 @@ class CoreLogicUnitTest {
         assertTrue(exported.contains("Resolved URL: https://cdn.site.test/video.mp4"))
         assertTrue(exported.contains("Referer: https://site.test/"))
     }
+
+    @Test
+    fun urlValidator_routesGoogleSearchQueriesVsDirectUrls() {
+        assertFalse(UrlValidator.isLikelyWebUrl("kotlin flows tutorial"))
+        assertFalse(UrlValidator.isLikelyWebUrl("version 2.0"))
+        assertFalse(UrlValidator.isLikelyWebUrl("node.js"))
+        assertFalse(UrlValidator.isLikelyWebUrl("main.kt"))
+        assertTrue(UrlValidator.isLikelyWebUrl("example.com"))
+        assertTrue(UrlValidator.isLikelyWebUrl("localhost:8080"))
+        assertTrue(UrlValidator.isLikelyWebUrl("192.168.1.10/status"))
+
+        assertEquals(
+            "https://www.google.com/search?q=kotlin+flows+tutorial",
+            UrlValidator.buildNavigationOrSearchUrl("kotlin flows tutorial")
+        )
+        assertEquals(
+            "https://www.google.com/search?q=node.js",
+            UrlValidator.buildNavigationOrSearchUrl("node.js")
+        )
+        assertEquals(
+            "https://example.com/watch?v=1",
+            UrlValidator.buildNavigationOrSearchUrl("example.com/watch?v=1")
+        )
+        assertEquals(
+            "http://localhost:8080",
+            UrlValidator.buildNavigationOrSearchUrl("localhost:8080")
+        )
+    }
+
+    @Test
+    fun manifestParsers_parsesHlsCompanionAudioAndDashSegmentTemplate() {
+        val hlsWithAudio = """
+            #EXTM3U
+            #EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="aud-hi",NAME="English",DEFAULT=YES,URI="audio/eng.m3u8"
+            #EXT-X-STREAM-INF:BANDWIDTH=3200000,RESOLUTION=1920x1080,AUDIO="aud-hi"
+            video/1080p.m3u8
+        """.trimIndent()
+        val parsedHls = ManifestParsers.parseHlsPlaylist("https://cdn.example.com/hls/master.m3u8", hlsWithAudio)
+        assertTrue(parsedHls.isMasterPlaylist)
+        assertEquals(1, parsedHls.variants.size)
+        assertEquals("aud-hi", parsedHls.variants.first().audioGroupId)
+        assertEquals("https://cdn.example.com/hls/audio/eng.m3u8", parsedHls.variants.first().audioTrackUrl)
+
+        val dashWithAudio = """
+            <MPD mediaPresentationDuration="PT20S">
+              <Period>
+                <AdaptationSet mimeType="video/mp4">
+                  <SegmentTemplate initialization="v_init.mp4" media="v_seg_${'$'}Number${'$'}.m4s" startNumber="1" timescale="1000" duration="10000"/>
+                  <Representation id="v1080" bandwidth="2500000" width="1920" height="1080"/>
+                </AdaptationSet>
+                <AdaptationSet mimeType="audio/mp4" lang="en">
+                  <Representation id="a128" bandwidth="128000">
+                    <BaseURL>audio_en.m4a</BaseURL>
+                  </Representation>
+                </AdaptationSet>
+              </Period>
+            </MPD>
+        """.trimIndent()
+        val parsedDash = ManifestParsers.parseDashManifest("https://cdn.example.com/dash/stream.mpd", dashWithAudio)
+        assertEquals(1, parsedDash.representations.size)
+        assertEquals(1, parsedDash.audioRepresentations.size)
+        assertEquals("https://cdn.example.com/dash/audio_en.m4a", parsedDash.audioRepresentations.first().baseUrl)
+        assertEquals("https://cdn.example.com/dash/v_init.mp4", parsedDash.representations.first().initSegmentUrl)
+        assertEquals(listOf("https://cdn.example.com/dash/v_seg_1.m4s", "https://cdn.example.com/dash/v_seg_2.m4s"), parsedDash.representations.first().segmentUrls)
+    }
 }
+
 

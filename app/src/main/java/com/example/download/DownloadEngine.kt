@@ -776,6 +776,8 @@ class DownloadEngine(
 
             val isHls = task.resolvedUrl.contains(".m3u8", true) ||
                 task.mimeType.contains("mpegurl", true)
+            val isDash = task.resolvedUrl.contains(".mpd", true) ||
+                task.mimeType.contains("dash+xml", true)
 
             var finalDestFile = File(task.destinationPath)
             var finalMime = task.mimeType
@@ -787,6 +789,12 @@ class DownloadEngine(
                     finalMime = "video/mp4"
                 } else if (finalDestFile.extension.equals("ts", true)) {
                     finalMime = "video/mp2t"
+                }
+                totalBytes = finalDestFile.length()
+            } else if (isDash) {
+                finalDestFile = downloadDashStream(task, finalDestFile, client, settings)
+                if (finalDestFile.extension.equals("mp4", true)) {
+                    finalMime = "video/mp4"
                 }
                 totalBytes = finalDestFile.length()
             } else {
@@ -888,7 +896,7 @@ class DownloadEngine(
             check(finalDestFile.exists() && finalDestFile.length() > 0L) {
                 "Downloaded file verification failed."
             }
-            if (!isHls && totalBytes > 0 && task.audioTrackUrl.isNullOrBlank()) {
+            if (!isHls && !isDash && totalBytes > 0 && task.audioTrackUrl.isNullOrBlank()) {
                 check(finalDestFile.length() >= totalBytes) {
                     "Incomplete download: got ${finalDestFile.length()} of $totalBytes bytes."
                 }
@@ -991,12 +999,16 @@ class DownloadEngine(
     ): File = coroutineScope {
         val masterText = fetchText(task.resolvedUrl, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client)
         var parsed = ManifestParsers.parseHlsPlaylist(task.resolvedUrl, masterText)
+        var companionAudioPlaylistUrl: String? = task.audioTrackUrl
         if (parsed.isMasterPlaylist) {
             val pickedVariant = parsed.variants.firstOrNull {
                 !task.resolution.isNullOrBlank() &&
                     (it.formattedResolution == task.resolution || it.resolution == task.resolution)
             } ?: parsed.variants.firstOrNull()
                 ?: error("HLS master playlist has no playable variants.")
+            if (companionAudioPlaylistUrl.isNullOrBlank()) {
+                companionAudioPlaylistUrl = pickedVariant.audioTrackUrl
+            }
             val variantText = fetchText(pickedVariant.url, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client)
             parsed = ManifestParsers.parseHlsPlaylist(pickedVariant.url, variantText)
         }
@@ -1052,22 +1064,63 @@ class DownloadEngine(
         }
 
         taskDao.updateStatus(task.id, DownloadStatus.PROCESSING)
-        val outFile = if (task.convertTsToMp4Aac) {
-            val mp4Target = if (desiredDestFile.extension.equals("mp4", true)) {
-                desiredDestFile
-            } else {
-                File(parentDir, "${desiredDestFile.nameWithoutExtension}.mp4")
+        val mp4Target = if (desiredDestFile.extension.equals("mp4", true)) {
+            desiredDestFile
+        } else {
+            File(parentDir, "${desiredDestFile.nameWithoutExtension}.mp4")
+        }
+
+        // Download separate companion audio rendition if HLS master declared external AUDIO URI
+        val audioSegFiles = mutableListOf<File>()
+        if (!companionAudioPlaylistUrl.isNullOrBlank()) {
+            runCatching {
+                val audioM3u8 = fetchText(companionAudioPlaylistUrl, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client)
+                val parsedAudio = ManifestParsers.parseHlsPlaylist(companionAudioPlaylistUrl, audioM3u8)
+                if (!parsedAudio.hasEncryption && parsedAudio.segmentUrls.isNotEmpty()) {
+                    parsedAudio.initSegmentUrl?.let { initUrl ->
+                        val aInit = File(parentDir, "${task.id}_aud_init.seg")
+                        downloadSimpleToFile(initUrl, aInit, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client)
+                        audioSegFiles.add(aInit)
+                    }
+                    parsedAudio.segmentUrls.forEachIndexed { aIdx, aUrl ->
+                        ensureActive()
+                        val aSeg = File(parentDir, "${task.id}_aud_$aIdx.ts")
+                        downloadSimpleToFile(aUrl, aSeg, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client)
+                        audioSegFiles.add(aSeg)
+                    }
+                }
             }
+        }
+
+        if (task.convertTsToMp4Aac) {
+            if (audioSegFiles.isNotEmpty()) {
+                val tempVid = File(parentDir, "${task.id}_hls_vid.mp4")
+                val tempAud = File(parentDir, "${task.id}_hls_aud.m4a")
+                val vRemux = mediaProcessor.remuxTsOrSegmentsToMp4Aac(segFiles, tempVid)
+                val aRemux = mediaProcessor.remuxTsOrSegmentsToMp4Aac(audioSegFiles, tempAud)
+                if (vRemux.isSuccess && aRemux.isSuccess) {
+                    val merged = mediaProcessor.mergeAudioAndVideo(tempVid, tempAud, mp4Target)
+                    runCatching { tempVid.delete() }
+                    runCatching { tempAud.delete() }
+                    if (merged.isSuccess) {
+                        segFiles.forEach { runCatching { it.delete() } }
+                        audioSegFiles.forEach { runCatching { it.delete() } }
+                        return@coroutineScope mp4Target
+                    }
+                }
+                runCatching { tempVid.delete() }
+                runCatching { tempAud.delete() }
+                audioSegFiles.forEach { runCatching { it.delete() } }
+            }
+
             val remuxed = mediaProcessor.remuxTsOrSegmentsToMp4Aac(segFiles, mp4Target)
             if (remuxed.isSuccess) {
                 segFiles.forEach { runCatching { it.delete() } }
                 return@coroutineScope mp4Target
             }
-            File(parentDir, "${desiredDestFile.nameWithoutExtension}.ts")
-        } else {
-            File(parentDir, "${desiredDestFile.nameWithoutExtension}.ts")
         }
 
+        val outFile = File(parentDir, "${desiredDestFile.nameWithoutExtension}.ts")
         BufferedOutputStream(FileOutputStream(outFile, false), 64 * 1024).use { out ->
             val buf = ByteArray(64 * 1024)
             segFiles.forEach { seg ->
@@ -1084,6 +1137,74 @@ class DownloadEngine(
             out.flush()
         }
         outFile
+    }
+
+    private suspend fun downloadDashStream(
+        task: DownloadTaskEntity,
+        desiredDestFile: File,
+        client: OkHttpClient,
+        settings: AppSettings
+    ): File = coroutineScope {
+        val mpdXml = fetchText(task.resolvedUrl, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client)
+        val parsed = ManifestParsers.parseDashManifest(task.resolvedUrl, mpdXml)
+        if (parsed.hasContentProtection) {
+            error("DRM-protected MPEG-DASH stream cannot be downloaded.")
+        }
+        val videoRep = parsed.representations.firstOrNull()
+            ?: error("DASH manifest contains no downloadable video tracks.")
+        val audioRep = parsed.audioRepresentations.firstOrNull()
+        val parentDir = desiredDestFile.parentFile ?: getEffectiveDirectory(task.isHiddenVault)
+        parentDir.mkdirs()
+
+        val mp4Target = if (desiredDestFile.extension.equals("mp4", true)) {
+            desiredDestFile
+        } else {
+            File(parentDir, "${desiredDestFile.nameWithoutExtension}.mp4")
+        }
+
+        val videoOut = if (audioRep != null) File(parentDir, "${task.id}_dash_vid.mp4") else mp4Target
+        if (!videoRep.baseUrl.isNullOrBlank() && videoRep.segmentUrls.isEmpty()) {
+            downloadSimpleToFile(videoRep.baseUrl!!, videoOut, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client, settings.speedLimitKbps)
+        } else {
+            val urls = listOfNotNull(videoRep.initSegmentUrl) + videoRep.segmentUrls
+            require(urls.isNotEmpty()) { "DASH representation has no BaseURL or segments." }
+            BufferedOutputStream(FileOutputStream(videoOut, false), 64 * 1024).use { out ->
+                urls.forEachIndexed { idx, u ->
+                    ensureActive()
+                    val tmp = File(parentDir, "${task.id}_dseg_$idx.tmp")
+                    downloadSimpleToFile(u, tmp, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client, settings.speedLimitKbps)
+                    FileInputStream(tmp).use { it.copyTo(out) }
+                    runCatching { tmp.delete() }
+                    taskDao.updateProgress(task.id, videoOut.length(), -1L, 0L, -1L)
+                }
+                out.flush()
+            }
+        }
+
+        if (audioRep != null) {
+            val audioOut = File(parentDir, "${task.id}_dash_aud.m4a")
+            if (!audioRep.baseUrl.isNullOrBlank() && audioRep.segmentUrls.isEmpty()) {
+                downloadSimpleToFile(audioRep.baseUrl!!, audioOut, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client)
+            } else {
+                val urls = listOfNotNull(audioRep.initSegmentUrl) + audioRep.segmentUrls
+                BufferedOutputStream(FileOutputStream(audioOut, false), 64 * 1024).use { out ->
+                    urls.forEachIndexed { idx, u ->
+                        ensureActive()
+                        val tmp = File(parentDir, "${task.id}_daseg_$idx.tmp")
+                        downloadSimpleToFile(u, tmp, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client)
+                        FileInputStream(tmp).use { it.copyTo(out) }
+                        runCatching { tmp.delete() }
+                    }
+                    out.flush()
+                }
+            }
+            taskDao.updateStatus(task.id, DownloadStatus.PROCESSING)
+            val merged = mediaProcessor.mergeAudioAndVideo(videoOut, audioOut, mp4Target)
+            runCatching { videoOut.delete() }
+            runCatching { audioOut.delete() }
+            return@coroutineScope merged.getOrThrow()
+        }
+        mp4Target
     }
 
     private fun fetchText(
@@ -1459,15 +1580,38 @@ class DownloadEngine(
         refererUrl: String?,
         customHeadersJson: String?
     ) {
+        val parsed = parseCustomHeaders(customHeadersJson)
+        var hasUserAgent = false
+        var hasCookie = false
+        var hasReferer = false
+        parsed.forEach { (k, v) ->
+            if (k.isNotBlank() && v.isNotBlank()) {
+                if (k.equals("User-Agent", ignoreCase = true)) hasUserAgent = true
+                if (k.equals("Cookie", ignoreCase = true)) hasCookie = true
+                if (k.equals("Referer", ignoreCase = true)) hasReferer = true
+                builder.header(k, v)
+            }
+        }
         if (!basicAuthHeader.isNullOrBlank()) {
             builder.header("Authorization", basicAuthHeader)
         }
-        if (!refererUrl.isNullOrBlank()) {
+        if (!hasReferer && !refererUrl.isNullOrBlank()) {
             builder.header("Referer", refererUrl)
         }
-        parseCustomHeaders(customHeadersJson).forEach { (k, v) ->
-            if (k.isNotBlank() && v.isNotBlank()) {
-                builder.header(k, v)
+        if (!hasUserAgent) {
+            builder.header(
+                "User-Agent",
+                "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36"
+            )
+        }
+        if (!hasCookie) {
+            val cookieStr = runCatching {
+                val cm = android.webkit.CookieManager.getInstance()
+                val reqUrl = builder.build().url.toString()
+                cm.getCookie(reqUrl) ?: refererUrl?.let { cm.getCookie(it) }
+            }.getOrNull()
+            if (!cookieStr.isNullOrBlank()) {
+                builder.header("Cookie", cookieStr)
             }
         }
     }

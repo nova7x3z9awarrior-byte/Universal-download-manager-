@@ -11,14 +11,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 
-private val UdmEmbossedColorScheme = darkColorScheme(
-    primary = AmberPrimary,
-    onPrimary = UdmBgMain,
-    primaryContainer = AmberContainer,
-    onPrimaryContainer = AmberPrimary,
-    secondary = AmberMuted,
+private val UdmAmoledColorScheme = darkColorScheme(
+    primary = ElectricBlue,
+    onPrimary = TextPrimary,
+    primaryContainer = ElectricBlueContainer,
+    onPrimaryContainer = ElectricBlueMuted,
+    secondary = ElectricBlueMuted,
     onSecondary = UdmBgMain,
-    secondaryContainer = UdmSurfaceRaised,
+    secondaryContainer = UdmSurfaceElevated,
     onSecondaryContainer = TextPrimary,
     tertiary = SuccessGreen,
     onTertiary = UdmBgMain,
@@ -30,11 +30,11 @@ private val UdmEmbossedColorScheme = darkColorScheme(
     onSurface = TextPrimary,
     surfaceVariant = UdmSurfaceElevated,
     onSurfaceVariant = TextSecondary,
-    surfaceContainerLowest = UdmSurfaceRecessed,
+    surfaceContainerLowest = UdmBgMain,
     surfaceContainerLow = UdmBgSecondary,
     surfaceContainer = UdmSurfaceRaised,
     surfaceContainerHigh = UdmSurfaceElevated,
-    surfaceContainerHighest = CharcoalSubtle,
+    surfaceContainerHighest = UdmSurfaceElevated,
     outline = HairlineBorder,
     outlineVariant = SubtleDivider,
     error = ErrorRed,
@@ -44,11 +44,11 @@ private val UdmEmbossedColorScheme = darkColorScheme(
 )
 
 val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(12.dp),
-    large = RoundedCornerShape(16.dp),
-    extraLarge = RoundedCornerShape(20.dp)
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(10.dp),
+    large = RoundedCornerShape(12.dp),
+    extraLarge = RoundedCornerShape(16.dp)
 )
 
 @Composable
@@ -69,7 +69,7 @@ fun UdmTheme(
     }
 
     MaterialTheme(
-        colorScheme = UdmEmbossedColorScheme,
+        colorScheme = UdmAmoledColorScheme,
         typography = AppTypography,
         shapes = AppShapes,
         content = content

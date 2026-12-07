@@ -1,7 +1,7 @@
 package com.example.browser
 
+import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
-import java.net.URI
 import com.example.data.preferences.AppSettings
 import com.example.domain.model.DetectedBrowserMedia
 import com.example.domain.model.DetectedMediaState
@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.Request
 import org.json.JSONArray
+import org.json.JSONObject
+import java.net.URI
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
@@ -76,7 +78,9 @@ class BrowserMediaDetector(
         resourceUrl: String,
         pageUrl: String,
         pageTitle: String,
-        settings: AppSettings
+        settings: AppSettings,
+        acceptHeader: String = "",
+        userAgent: String? = null
     ) {
         if (!settings.videoDetectionEnabled) return
         if (!resourceUrl.startsWith("http://", true) && !resourceUrl.startsWith("https://", true)) return
@@ -84,12 +88,10 @@ class BrowserMediaDetector(
         val lower = resourceUrl.lowercase(Locale.US)
         if (isIgnoredNoiseUrl(lower)) return
 
-        val detectedExt = extractSupportedExtension(lower) ?: return
-        // Filter tiny numbered HLS/DASH chunks unless standalone .ts stream
-        val looksLikeChunk = lower.endsWith(".m4s") ||
-            (detectedExt == "ts" && (lower.contains("seg") || lower.contains("chunk") || lower.contains("frag")))
-        if (looksLikeChunk) return
+        // Never surface individual HLS/DASH stream chunks as standalone complete videos
+        if (isStreamSegmentChunk(lower)) return
 
+        val detectedExt = extractSupportedExtensionOrHint(lower, acceptHeader) ?: return
         val mime = mimeForExtension(detectedExt)
         val kind = classifyKind(mime, detectedExt)
 
@@ -102,38 +104,58 @@ class BrowserMediaDetector(
 
         detectorScope.launch {
             try {
-                val probe = downloadEngine.probeRemoteResource(resourceUrl)
+                val cookies = safeGetCookieHeader(resourceUrl, pageUrl)
+                val headersJson = buildHeadersJson(pageUrl, cookies, userAgent)
+                val probe = downloadEngine.probeRemoteResource(
+                    url = resourceUrl,
+                    refererUrl = pageUrl.takeIf { it.isNotBlank() },
+                    customHeadersJson = headersJson
+                )
                 val finalMime = probe.mimeType?.takeIf { it.isNotBlank() && it != "application/octet-stream" } ?: mime
                 val size = probe.contentLength.takeIf { it > 0 }
-
-                if (settings.ignoreSmallMediaResources &&
-                    kind != MediaFormatKind.SUBTITLE &&
-                    detectedExt !in setOf("m3u8", "mpd") &&
-                    size != null && size < MIN_MEDIA_SIZE_BYTES
-                ) {
-                    return@launch
-                }
 
                 val targetUrl = probe.finalUrl ?: resourceUrl
                 val isHls = detectedExt == "m3u8" || finalMime.contains("mpegurl", true)
                 val isDash = detectedExt == "mpd" || finalMime.contains("dash+xml", true)
                 val isTs = detectedExt == "ts"
 
+                if (!isHls && !isDash &&
+                    kind != MediaFormatKind.SUBTITLE &&
+                    !finalMime.startsWith("video/", true) &&
+                    !finalMime.startsWith("audio/", true) &&
+                    extractSupportedExtension(targetUrl.lowercase(Locale.US)) == null
+                ) {
+                    return@launch
+                }
+
+                if (settings.ignoreSmallMediaResources &&
+                    kind != MediaFormatKind.SUBTITLE &&
+                    !isHls && !isDash &&
+                    size != null && size < MIN_MEDIA_SIZE_BYTES
+                ) {
+                    return@launch
+                }
+
                 var segmentCount: Int? = null
                 var resolution: String? = null
                 var durationMs: Long? = null
+                var estimatedBytes: Long? = size
                 var subVariants: List<String> = emptyList()
                 var variants: List<MediaVariantChoice> = emptyList()
+                var audioTrackUrl: String? = null
                 var available = true
+                var isEncrypted = false
                 var note: String? = null
+                var hasEmbeddedAudio = true
 
                 if (isHls) {
-                    val manifestText = fetchManifestText(targetUrl)
+                    val manifestText = fetchManifestText(targetUrl, pageUrl, cookies, userAgent)
                     if (manifestText != null) {
                         val parsed = ManifestParsers.parseHlsPlaylist(targetUrl, manifestText)
                         if (parsed.hasEncryption) {
                             available = false
-                            note = "Encrypted HLS stream detected; server decryption keys are required."
+                            isEncrypted = true
+                            note = "Encrypted HLS stream (${parsed.encryptionMethod ?: "protected"}) requires server decryption keys."
                         }
                         if (parsed.isMasterPlaylist) {
                             variants = parsed.variants.mapIndexed { idx, v ->
@@ -145,27 +167,55 @@ class BrowserMediaDetector(
                                     resolution = normRes,
                                     qualityLabel = qLabel,
                                     bandwidthBps = v.bandwidthBps,
-                                    mimeType = "application/vnd.apple.mpegurl"
+                                    mimeType = "application/vnd.apple.mpegurl",
+                                    audioTrackUrl = v.audioTrackUrl
                                 )
                             }
                             subVariants = variants.map { it.qualityLabel }
+                            val primaryVariant = parsed.variants.firstOrNull()
                             resolution = variants.firstOrNull { it.resolution != null }?.resolution
+                            audioTrackUrl = primaryVariant?.audioTrackUrl
+
+                            // Probe top variant playlist to retrieve segment count & duration for accurate UI preview
+                            if (primaryVariant != null) {
+                                val varText = fetchManifestText(primaryVariant.url, pageUrl, cookies, userAgent)
+                                if (varText != null) {
+                                    val varParsed = ManifestParsers.parseHlsPlaylist(primaryVariant.url, varText)
+                                    segmentCount = varParsed.segmentUrls.size.takeIf { it > 0 }
+                                    durationMs = varParsed.totalDurationMs.takeIf { it > 0 }
+                                    if (varParsed.hasEncryption) {
+                                        available = false
+                                        isEncrypted = true
+                                        note = "Encrypted HLS stream (${varParsed.encryptionMethod ?: "protected"}) requires server keys."
+                                    }
+                                    if (estimatedBytes == null && primaryVariant.bandwidthBps > 0 && durationMs != null) {
+                                        estimatedBytes = (primaryVariant.bandwidthBps * durationMs) / 8000L
+                                    }
+                                }
+                            }
                         } else {
                             segmentCount = parsed.segmentUrls.size.takeIf { it > 0 }
                             durationMs = parsed.totalDurationMs.takeIf { it > 0 }
                         }
                     }
                 } else if (isDash) {
-                    val xmlText = fetchManifestText(targetUrl)
+                    val xmlText = fetchManifestText(targetUrl, pageUrl, cookies, userAgent)
                     if (xmlText != null) {
                         val parsed = ManifestParsers.parseDashManifest(targetUrl, xmlText)
                         if (parsed.hasContentProtection) {
                             available = false
-                            note = "Protected MPEG-DASH stream cannot be downloaded directly."
+                            isEncrypted = true
+                            note = "DRM-protected MPEG-DASH stream cannot be downloaded."
                         }
                         durationMs = parsed.durationMs.takeIf { it > 0 }
                         val videoReps = parsed.representations.filter {
-                            it.mimeType.startsWith("video/", true) || (it.width != null && it.height != null)
+                            !it.isAudioOnly && (it.mimeType.startsWith("video/", true) || (it.width != null && it.height != null))
+                        }
+                        val bestAudio = parsed.audioRepresentations.firstOrNull()
+                        audioTrackUrl = bestAudio?.baseUrl
+                        if (videoReps.isNotEmpty() && bestAudio == null) {
+                            // Some DASH manifests only carry video AdaptationSets without audio muxed
+                            hasEmbeddedAudio = videoReps.any { it.codecs?.contains("mp4a", true) == true }
                         }
                         variants = videoReps.mapIndexed { idx, rep ->
                             val normRes = UrlValidator.formatResolutionWithQuality(rep.width, rep.height)
@@ -176,11 +226,19 @@ class BrowserMediaDetector(
                                 resolution = normRes,
                                 qualityLabel = qLabel,
                                 bandwidthBps = rep.bandwidthBps,
-                                mimeType = rep.mimeType
+                                mimeType = rep.mimeType,
+                                audioTrackUrl = bestAudio?.baseUrl
                             )
                         }
                         resolution = variants.firstOrNull { it.resolution != null }?.resolution
                         subVariants = variants.map { it.qualityLabel }.distinct()
+                        val topRep = videoReps.firstOrNull()
+                        if (estimatedBytes == null && topRep != null && topRep.bandwidthBps > 0 && durationMs != null) {
+                            estimatedBytes = (topRep.bandwidthBps * durationMs) / 8000L
+                        }
+                        if (segmentCount == null) {
+                            segmentCount = topRep?.segmentUrls?.size?.takeIf { it > 0 }
+                        }
                     }
                 }
 
@@ -201,7 +259,7 @@ class BrowserMediaDetector(
                     kind = kind,
                     resolution = resolution,
                     durationMs = durationMs,
-                    contentLengthBytes = size,
+                    contentLengthBytes = estimatedBytes,
                     isDownloadAvailable = available,
                     unavailabilityNote = note,
                     segmentCount = segmentCount,
@@ -215,7 +273,11 @@ class BrowserMediaDetector(
                         kind == MediaFormatKind.SUBTITLE -> "SUB"
                         kind == MediaFormatKind.AUDIO_ONLY -> "AUDIO"
                         else -> detectedExt.uppercase(Locale.US)
-                    }
+                    },
+                    audioTrackUrl = audioTrackUrl,
+                    requestHeadersJson = headersJson,
+                    isEncrypted = isEncrypted,
+                    hasEmbeddedAudio = hasEmbeddedAudio
                 )
 
                 synchronized(tabMap) {
@@ -235,7 +297,8 @@ class BrowserMediaDetector(
         pageUrl: String,
         pageTitle: String,
         jsonArrayRaw: String,
-        settings: AppSettings
+        settings: AppSettings,
+        userAgent: String? = null
     ) {
         if (!settings.videoDetectionEnabled) return
         val cleaned = jsonArrayRaw.trim().removeSurrounding("\"")
@@ -251,13 +314,14 @@ class BrowserMediaDetector(
                 val obj = arr.optJSONObject(i) ?: continue
                 val src = obj.optString("src").trim()
                 if (!src.startsWith("http://", true) && !src.startsWith("https://", true)) continue
+                if (isStreamSegmentChunk(src.lowercase(Locale.US))) continue
                 val typeHint = obj.optString("type").trim()
                 val tag = obj.optString("tag").trim().lowercase(Locale.US)
                 val durationSec = obj.optDouble("duration", -1.0)
                 val width = obj.optInt("width", 0)
                 val height = obj.optInt("height", 0)
 
-                val ext = extractSupportedExtension(src.lowercase(Locale.US))
+                val ext = extractSupportedExtensionOrHint(src.lowercase(Locale.US), typeHint)
                     ?: when (tag) {
                         "video" -> "mp4"
                         "audio" -> "mp3"
@@ -267,12 +331,25 @@ class BrowserMediaDetector(
                 val mime = typeHint.ifBlank { mimeForExtension(ext) }
                 val kind = if (tag == "track") MediaFormatKind.SUBTITLE else classifyKind(mime, ext)
                 val normalizedKey = if (settings.deduplicateMedia) normalizeMediaKey(src) else src
+                val cookies = safeGetCookieHeader(src, pageUrl)
+                val headersJson = buildHeadersJson(pageUrl, cookies, userAgent)
 
                 synchronized(tabMap) {
-                    if (settings.deduplicateMedia && tabMap.containsKey(normalizedKey)) return@synchronized
+                    val existing = tabMap[normalizedKey]
                     val fileName = UrlValidator.deriveFileName(src, null, mime, pageTitle.takeIf { it.isNotBlank() })
-                    val resolution = UrlValidator.formatResolutionWithQuality(width, height)
-                    val durMs = if (durationSec > 0.0 && !durationSec.isNaN()) (durationSec * 1000.0).toLong() else null
+                    val resolution = UrlValidator.formatResolutionWithQuality(width, height) ?: existing?.resolution
+                    val durMs = if (durationSec > 0.0 && !durationSec.isNaN()) (durationSec * 1000.0).toLong() else existing?.durationMs
+                    if (existing != null) {
+                        // Enrich metadata from DOM if network interceptor saw URL first without resolution/duration
+                        if (existing.resolution == null && resolution != null || existing.durationMs == null && durMs != null) {
+                            tabMap[normalizedKey] = existing.copy(
+                                resolution = resolution,
+                                durationMs = durMs
+                            )
+                            added = true
+                        }
+                        return@synchronized
+                    }
                     tabMap[normalizedKey] = DetectedBrowserMedia(
                         id = UUID.randomUUID().toString(),
                         url = src,
@@ -286,7 +363,8 @@ class BrowserMediaDetector(
                         contentLengthBytes = null,
                         isDownloadAvailable = true,
                         isTsOrHls = ext == "m3u8" || ext == "ts",
-                        sourceTypeLabel = "HTML5"
+                        sourceTypeLabel = "HTML5",
+                        requestHeadersJson = headersJson
                     )
                     added = true
                 }
@@ -302,7 +380,8 @@ class BrowserMediaDetector(
         pageTitle: String,
         contentDisposition: String?,
         mimeType: String?,
-        contentLength: Long
+        contentLength: Long,
+        userAgent: String? = null
     ): DetectedBrowserMedia {
         val ext = extractSupportedExtension(url.lowercase(Locale.US)) ?: ""
         val resolvedMime = mimeType?.takeIf { it.isNotBlank() }
@@ -310,6 +389,8 @@ class BrowserMediaDetector(
             ?: "application/octet-stream"
         val fileName = UrlValidator.deriveFileName(url, contentDisposition, resolvedMime, pageTitle.takeIf { it.isNotBlank() })
         val finalExt = fileName.substringAfterLast('.', ext).lowercase(Locale.US)
+        val cookies = safeGetCookieHeader(url, pageUrl)
+        val headersJson = buildHeadersJson(pageUrl, cookies, userAgent)
         val item = DetectedBrowserMedia(
             id = UUID.randomUUID().toString(),
             url = url,
@@ -321,7 +402,8 @@ class BrowserMediaDetector(
             contentLengthBytes = contentLength.takeIf { it > 0 },
             isDownloadAvailable = true,
             isTsOrHls = finalExt == "m3u8" || finalExt == "ts",
-            sourceTypeLabel = finalExt.uppercase(Locale.US).ifBlank { "FILE" }
+            sourceTypeLabel = finalExt.uppercase(Locale.US).ifBlank { "FILE" },
+            requestHeadersJson = headersJson
         )
         val tabMap = mediaByTab.getOrPut(tabId) { LinkedHashMap() }
         synchronized(tabMap) {
@@ -331,13 +413,42 @@ class BrowserMediaDetector(
         return item
     }
 
-    private fun fetchManifestText(url: String): String? {
+    private fun fetchManifestText(
+        url: String,
+        refererUrl: String?,
+        cookieHeader: String?,
+        userAgent: String?
+    ): String? {
         return runCatching {
-            val req = Request.Builder().url(url).build()
+            val req = Request.Builder().url(url).apply {
+                if (!refererUrl.isNullOrBlank()) header("Referer", refererUrl)
+                if (!cookieHeader.isNullOrBlank()) header("Cookie", cookieHeader)
+                if (!userAgent.isNullOrBlank()) header("User-Agent", userAgent)
+            }.build()
             downloadEngine.okHttpClient.newCall(req).execute().use { resp ->
                 if (resp.isSuccessful) resp.body?.string() else null
             }
         }.getOrNull()
+    }
+
+    private fun safeGetCookieHeader(url: String, pageUrl: String?): String? {
+        return runCatching {
+            val cm = CookieManager.getInstance()
+            val uCookie = cm.getCookie(url)
+            val pCookie = pageUrl?.let { cm.getCookie(it) }
+            listOfNotNull(uCookie?.takeIf { it.isNotBlank() }, pCookie?.takeIf { it.isNotBlank() })
+                .distinct()
+                .joinToString("; ")
+                .takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    private fun buildHeadersJson(pageUrl: String?, cookie: String?, userAgent: String?): String? {
+        val obj = JSONObject()
+        if (!pageUrl.isNullOrBlank()) obj.put("Referer", pageUrl)
+        if (!cookie.isNullOrBlank()) obj.put("Cookie", cookie)
+        if (!userAgent.isNullOrBlank()) obj.put("User-Agent", userAgent)
+        return if (obj.length() > 0) obj.toString() else null
     }
 
     private fun publishTab(tabId: String, status: DetectedMediaState) {
@@ -349,6 +460,38 @@ class BrowserMediaDetector(
     private fun normalizeMediaKey(url: String): String {
         val uri = runCatching { URI(url) }.getOrNull() ?: return url
         return "${uri.scheme}://${uri.host}${uri.path}"
+    }
+
+    private fun isStreamSegmentChunk(lowerUrl: String): Boolean {
+        val cleanPath = lowerUrl.substringBefore('?').substringBefore('#')
+        if (cleanPath.endsWith(".m4s") || cleanPath.endsWith(".cmfv") || cleanPath.endsWith(".cmfa")) return true
+        if (cleanPath.endsWith(".ts")) {
+            val fileName = cleanPath.substringAfterLast('/')
+            return fileName.contains("seg") ||
+                fileName.contains("chunk") ||
+                fileName.contains("frag") ||
+                Regex("""^(?:part|index|media|video|audio)?[_-]?\d{1,6}\.ts$""").matches(fileName)
+        }
+        return false
+    }
+
+    private fun extractSupportedExtensionOrHint(lowerUrl: String, acceptHeader: String): String? {
+        extractSupportedExtension(lowerUrl)?.let { return it }
+        if (lowerUrl.contains("mime=video/mp4") || lowerUrl.contains("format=mp4")) return "mp4"
+        if (lowerUrl.contains("mime=video/webm") || lowerUrl.contains("format=webm")) return "webm"
+        if (lowerUrl.contains("mime=audio/mp4") || lowerUrl.contains("format=m4a")) return "m4a"
+        if (lowerUrl.contains(".m3u8?") || lowerUrl.contains("format=m3u8")) return "m3u8"
+        if (lowerUrl.contains(".mpd?") || lowerUrl.contains("format=mpd")) return "mpd"
+        val acceptLower = acceptHeader.lowercase(Locale.US)
+        return when {
+            acceptLower.contains("application/vnd.apple.mpegurl") || acceptLower.contains("application/x-mpegurl") -> "m3u8"
+            acceptLower.contains("application/dash+xml") -> "mpd"
+            acceptLower.startsWith("video/mp4") -> "mp4"
+            acceptLower.startsWith("video/webm") -> "webm"
+            acceptLower.startsWith("audio/mpeg") -> "mp3"
+            acceptLower.startsWith("audio/mp4") -> "m4a"
+            else -> null
+        }
     }
 
     private fun extractSupportedExtension(lowerUrl: String): String? {

@@ -4,28 +4,16 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Raised embossed chamfered UDM slab -->
+    <!-- Crisp geometric white U-cradle centered inside the 66dp safe zone -->
     <path
-        android:fillColor="#FF1A1A1E"
-        android:pathData="M33,26 L75,26 L82,33 L82,75 L75,82 L33,82 L26,75 L26,33 Z" />
-    <!-- Top-left tactile highlight edge -->
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M31,34 L39,34 L39,63 L45,69 L63,69 L69,63 L69,34 L77,34 L77,67 L67,77 L41,77 L31,67 Z" />
+    <!-- Upper electric blue (#2196F3) flux chevron -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M26,75 L26,33 L33,26 L75,26"
-        android:strokeWidth="1.6"
-        android:strokeColor="#FF383840" />
-    <!-- Bottom-right tactile shadow edge -->
+        android:fillColor="#FF2196F3"
+        android:pathData="M54,25 L64,35 L59,40 L54,35 L49,40 L44,35 Z" />
+    <!-- Central electric blue (#2196F3) interlocking prism core -->
     <path
-        android:fillColor="#00000000"
-        android:pathData="M82,33 L82,75 L75,82 L33,82"
-        android:strokeWidth="1.8"
-        android:strokeColor="#FF040406" />
-    <!-- Geometric U-cradle -->
-    <path
-        android:fillColor="#FFF2F2F5"
-        android:pathData="M36,39 L43,39 L43,60.5 C43,64.5 46.2,67.5 50.5,67.5 L57.5,67.5 C61.8,67.5 65,64.5 65,60.5 L65,39 L72,39 L72,61.5 C72,68.8 65.8,74.5 57.5,74.5 L50.5,74.5 C42.2,74.5 36,68.8 36,61.5 Z" />
-    <!-- Interlocking Amber velocity download bolt -->
-    <path
-        android:fillColor="#FFFFB020"
-        android:pathData="M50.5,31 L57.5,31 L57.5,49 L63.5,43 L68,47.5 L54,61.5 L40,47.5 L44.5,43 L50.5,49 Z" />
+        android:fillColor="#FF2196F3"
+        android:pathData="M54,39 L65,50 L54,61 L43,50 Z" />
 </vector>

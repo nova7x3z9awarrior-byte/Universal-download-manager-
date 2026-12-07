@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="udm_bg_main">#FF080808</color>
-    <color name="udm_bg_secondary">#FF101010</color>
-    <color name="udm_surface_raised">#FF181818</color>
-    <color name="udm_accent_amber">#FFFFB020</color>
+    <color name="udm_bg_main">#FF000000</color>
+    <color name="udm_bg_secondary">#FF080808</color>
+    <color name="udm_surface_raised">#FF111111</color>
+    <color name="udm_accent_blue">#FF2196F3</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

@@ -54,6 +54,85 @@ object UrlValidator {
         return UrlValidationResult.Valid(candidate, host)
     }
 
+    private val NON_DOMAIN_FILE_EXTENSIONS = setOf(
+        "txt", "pdf", "doc", "docx", "png", "jpg", "jpeg", "gif", "webp", "svg",
+        "mp3", "mp4", "mkv", "webm", "m3u8", "mpd", "ts", "m4s", "aac", "wav",
+        "zip", "rar", "7z", "tar", "gz", "apk", "exe", "bin",
+        "kt", "java", "py", "cpp", "c", "h", "cs", "js", "jsx", "tsx",
+        "json", "xml", "yaml", "yml", "md", "log", "csv", "sql", "ini", "toml"
+    )
+
+    private val HOST_LABEL_REGEX = Regex("^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$")
+    private val IPV4_REGEX = Regex("^(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})\\.(\\d{1,3})$")
+
+    fun isLikelyWebUrl(rawInput: String): Boolean {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return false
+        if (trimmed.startsWith("http://", true) ||
+            trimmed.startsWith("https://", true) ||
+            trimmed.equals("about:blank", true)
+        ) {
+            return true
+        }
+        if (trimmed.contains("://") || trimmed.contains('@')) return false
+
+        val hostPort = trimmed
+            .substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+        if (hostPort.isEmpty() || hostPort.startsWith('.') || hostPort.endsWith('.')) return false
+
+        val colonCount = hostPort.count { it == ':' }
+        if (colonCount > 1) return false
+        val host = hostPort.substringBefore(':')
+        val portText = if (colonCount == 1) hostPort.substringAfter(':') else ""
+        if (portText.isNotEmpty()) {
+            val portNum = portText.toIntOrNull() ?: return false
+            if (portNum !in 1..65535) return false
+        }
+
+        if (host.equals("localhost", ignoreCase = true)) return true
+
+        val ipMatch = IPV4_REGEX.matchEntire(host)
+        if (ipMatch != null) {
+            return ipMatch.groupValues.drop(1).all { (it.toIntOrNull() ?: 999) in 0..255 }
+        }
+
+        if (!host.contains('.')) return false
+        val labels = host.split('.')
+        if (labels.size < 2 || labels.any { !HOST_LABEL_REGEX.matches(it) }) return false
+
+        val tld = labels.last().lowercase(Locale.US)
+        if (!tld.all { it in 'a'..'z' } || tld.length !in 2..24) return false
+
+        val hasExplicitPathOrQuery = trimmed.contains('/') || trimmed.contains('?') || portText.isNotEmpty()
+        if (!hasExplicitPathOrQuery && tld in NON_DOMAIN_FILE_EXTENSIONS) {
+            return false
+        }
+        return true
+    }
+
+    fun buildNavigationOrSearchUrl(
+        rawInput: String,
+        searchUrlTemplate: String = "https://www.google.com/search?q=%s"
+    ): String {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return trimmed
+        if (trimmed.startsWith("http://", true) ||
+            trimmed.startsWith("https://", true) ||
+            trimmed.equals("about:blank", true)
+        ) {
+            return trimmed
+        }
+        if (isLikelyWebUrl(trimmed)) {
+            val host = trimmed.substringBefore('/').substringBefore('?').substringBefore('#').substringBefore(':')
+            val scheme = if (host.equals("localhost", true) || IPV4_REGEX.matches(host)) "http" else "https"
+            return "$scheme://$trimmed"
+        }
+        val encoded = java.net.URLEncoder.encode(trimmed, "UTF-8")
+        return searchUrlTemplate.replace("%s", encoded)
+    }
+
     fun extractDomain(url: String): String? {
         val uri = runCatching { URI(url) }.getOrNull() ?: return null
         return uri.host?.lowercase(Locale.US)?.removePrefix("www.")

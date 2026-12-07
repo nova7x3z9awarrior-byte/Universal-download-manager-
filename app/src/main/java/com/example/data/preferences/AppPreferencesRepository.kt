@@ -35,8 +35,8 @@ data class AppSettings(
     val convertTsToMp4AacDefault: Boolean = true,
 
     // Browser General
-    val searchEngine: SearchEngine = SearchEngine.DUCKDUCKGO,
-    val homepageUrl: String = "https://duckduckgo.com",
+    val searchEngine: SearchEngine = SearchEngine.GOOGLE,
+    val homepageUrl: String = "https://www.google.com",
     val defaultDesktopMode: Boolean = false,
     val restoreTabsOnStartup: Boolean = true,
     val rememberTabsOnExit: Boolean = true,
@@ -149,8 +149,8 @@ class AppPreferencesRepository(private val context: Context) {
 
             searchEngine = prefs[Keys.SEARCH_ENGINE]?.let {
                 runCatching { SearchEngine.valueOf(it) }.getOrNull()
-            } ?: SearchEngine.DUCKDUCKGO,
-            homepageUrl = prefs[Keys.HOMEPAGE_URL] ?: "https://duckduckgo.com",
+            } ?: SearchEngine.GOOGLE,
+            homepageUrl = prefs[Keys.HOMEPAGE_URL] ?: "https://www.google.com",
             defaultDesktopMode = prefs[Keys.DEFAULT_DESKTOP] ?: false,
             restoreTabsOnStartup = prefs[Keys.RESTORE_TABS] ?: true,
             rememberTabsOnExit = prefs[Keys.REMEMBER_TABS_EXIT] ?: true,

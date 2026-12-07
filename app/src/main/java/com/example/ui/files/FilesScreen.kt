@@ -97,6 +97,8 @@ import com.example.files.FilePropertiesDetail
 import com.example.files.ManagedFileItem
 import com.example.ui.components.EmbossedSurface
 import com.example.ui.components.FilePropertiesSheetContent
+import com.example.ui.player.UdmMediaPlayerDialog
+import com.example.ui.player.isPlayableMediaFile
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CharcoalElevated
@@ -331,6 +333,7 @@ fun FilesScreen(
     var showSortMenu by remember { mutableStateOf(false) }
     var showNewFolderDialog by remember { mutableStateOf(false) }
     var propertiesDetail by remember { mutableStateOf<FilePropertiesDetail?>(null) }
+    var playerItem by remember { mutableStateOf<ManagedFileItem?>(null) }
 
     val safImportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -583,6 +586,8 @@ fun FilesScreen(
                                 viewModel.toggleSelection(item.path)
                             } else if (item.isDirectory) {
                                 viewModel.openFolder(item)
+                            } else if (isPlayableMediaFile(item.name, item.mimeType)) {
+                                playerItem = item
                             } else {
                                 runCatching {
                                     context.startActivity(
@@ -677,6 +682,26 @@ fun FilesScreen(
                 }
             )
         }
+    }
+
+    playerItem?.let { item ->
+        val file = File(item.path)
+        UdmMediaPlayerDialog(
+            title = item.name,
+            mediaUrl = Uri.fromFile(file).toString(),
+            mimeType = item.mimeType,
+            isStreamMode = false,
+            onExternalOpen = {
+                runCatching {
+                    context.startActivity(
+                        viewModel.container.fileManagerRepository.buildOpenIntent(file, item.mimeType)
+                    )
+                }.onFailure {
+                    Toast.makeText(context, "No external player available.", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { playerItem = null }
+        )
     }
 }
 

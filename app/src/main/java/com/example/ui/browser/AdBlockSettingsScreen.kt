@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -27,6 +29,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,20 +39,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.AppContainer
 import com.example.data.preferences.AppSettings
 import com.example.ui.settings.SettingsSectionHeader
 import com.example.ui.settings.SettingsToggleRow
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.AmoledBlack
-import com.example.ui.theme.GraphiteSurface
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoLabelStyle
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.UdmBgMain
+import com.example.ui.theme.UdmSurfaceElevated
+import com.example.ui.theme.UdmSurfaceRaised
+import com.example.ui.theme.WarningOrange
 import kotlinx.coroutines.launch
 import java.text.DateFormat
 import java.util.Date
@@ -62,6 +69,7 @@ fun AdBlockSettingsScreen(
     BackHandler { onBack() }
 
     val settings by container.preferencesRepository.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val blockedLogs by container.adBlockEngine.blockedLogs.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var isUpdating by remember { mutableStateOf(false) }
@@ -69,7 +77,7 @@ fun AdBlockSettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
+            .background(UdmBgMain)
     ) {
         Row(
             modifier = Modifier
@@ -94,14 +102,14 @@ fun AdBlockSettingsScreen(
                 Spacer(Modifier.height(4.dp))
                 SettingsSectionHeader("PROTECTION")
                 Surface(
-                    color = GraphiteSurface,
-                    shape = RoundedCornerShape(14.dp),
+                    color = UdmSurfaceRaised,
+                    shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, HairlineBorder)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingsToggleRow(
                             title = "Enable Ad Blocking",
-                            subtitle = "Master switch for local domain-based filtering.",
+                            subtitle = "Local domain filtering that automatically protects video streams & player scripts.",
                             checked = settings.adBlockEnabled,
                             onCheckedChange = { v ->
                                 scope.launch { container.preferencesRepository.update { it.copy(adBlockEnabled = v) } }
@@ -155,8 +163,8 @@ fun AdBlockSettingsScreen(
             item {
                 SettingsSectionHeader("FILTER LISTS")
                 Surface(
-                    color = GraphiteSurface,
-                    shape = RoundedCornerShape(14.dp),
+                    color = UdmSurfaceRaised,
+                    shape = RoundedCornerShape(10.dp),
                     border = BorderStroke(1.dp, HairlineBorder)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -202,7 +210,7 @@ fun AdBlockSettingsScreen(
                                     }
                                 },
                                 enabled = !isUpdating,
-                                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = AmoledBlack),
+                                colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue, contentColor = TextPrimary),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Outlined.Refresh, null)
@@ -224,8 +232,79 @@ fun AdBlockSettingsScreen(
                         }
                     }
                 }
-                Spacer(Modifier.height(24.dp))
             }
+
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsSectionHeader("BLOCKED REQUEST DIAGNOSTICS (${blockedLogs.size})")
+                    if (blockedLogs.isNotEmpty()) {
+                        TextButton(onClick = { container.adBlockEngine.clearBlockedLogs() }) {
+                            Icon(Icons.Outlined.DeleteOutline, "Clear logs", tint = ErrorRed)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Clear", color = ErrorRed)
+                        }
+                    }
+                }
+            }
+
+            if (blockedLogs.isEmpty()) {
+                item {
+                    Surface(
+                        color = UdmSurfaceRaised,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, HairlineBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "No blocked requests logged yet. Query parameters are automatically redacted in diagnostics.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            modifier = Modifier.padding(14.dp)
+                        )
+                    }
+                }
+            } else {
+                items(blockedLogs.take(25), key = { it.id }) { entry ->
+                    Surface(
+                        color = UdmSurfaceElevated,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, HairlineBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${entry.reason.name} • ${entry.category.name}",
+                                    style = MonoLabelStyle,
+                                    color = if (entry.duringMediaPlayback) WarningOrange else ElectricBlue
+                                )
+                                if (entry.duringMediaPlayback) {
+                                    Text("During Media", style = MonoLabelStyle, color = WarningOrange)
+                                }
+                            }
+                            Text(
+                                text = entry.sanitizedUrl,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(Modifier.height(24.dp)) }
         }
     }
 }

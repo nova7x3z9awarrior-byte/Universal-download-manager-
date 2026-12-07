@@ -2,28 +2,28 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// UDM Embossed UI Color Palette
-val UdmBgMain = Color(0xFF080808)
-val UdmBgSecondary = Color(0xFF101010)
-val UdmSurfaceRaised = Color(0xFF181818)
-val UdmSurfaceRecessed = Color(0xFF090909)
-val UdmSurfaceElevated = Color(0xFF202022)
+// UDM AMOLED Black Color Palette
+val UdmBgMain = Color(0xFF000000)
+val UdmBgSecondary = Color(0xFF080808)
+val UdmSurfaceRaised = Color(0xFF111111)
+val UdmSurfaceRecessed = Color(0xFF080808)
+val UdmSurfaceElevated = Color(0xFF181818)
 
-// Tactile embossed edge highlights and shadows
-val EmbossHighlight = Color(0xFF323236)
-val EmbossShadow = Color(0xFF020203)
-val EmbossRecessHighlight = Color(0xFF2A2A2E)
+// Crisp solid hairline dividers and borders
+val EmbossHighlight = Color(0xFF252525)
+val EmbossShadow = Color(0xFF252525)
+val EmbossRecessHighlight = Color(0xFF252525)
 
-val HairlineBorder = Color(0xFF292929)
-val SubtleDivider = Color(0xFF292929)
+val HairlineBorder = Color(0xFF252525)
+val SubtleDivider = Color(0xFF252525)
 
-// Compatibility aliases mapped cleanly to UDM solid surfaces
+// Compatibility surface aliases mapped cleanly to AMOLED solid surfaces
 val PrimaryBackground = UdmBgMain
 val SecondaryBackground = UdmBgSecondary
 val EmbossedRaised = UdmSurfaceRaised
 val EmbossedRecessed = UdmSurfaceRecessed
 val RecessedBackground = UdmSurfaceRecessed
-val EmbossedHighlight = EmbossHighlight
+val EmbossedHighlight = HairlineBorder
 val EmbossedBorder = HairlineBorder
 val EmbossedDivider = SubtleDivider
 
@@ -31,33 +31,42 @@ val AmoledBlack = UdmBgMain
 val CharcoalDark = UdmBgSecondary
 val GraphiteSurface = UdmSurfaceRaised
 val CharcoalElevated = UdmSurfaceElevated
-val CharcoalSubtle = Color(0xFF242428)
+val CharcoalSubtle = Color(0xFF181818)
 
-val AmberPrimary = Color(0xFFFFB020)
-val AmberPressed = Color(0xFFE09612)
-val AmberMuted = Color(0xFFC68616)
-val AmberContainer = Color(0xFF2B1E06)
-val AmberSubtleTint = Color(0xFF1B1407)
+// Selective Electric Blue Primary Accent (#2196F3)
+val ElectricBlue = Color(0xFF2196F3)
+val ElectricBluePressed = Color(0xFF1976D2)
+val ElectricBlueMuted = Color(0xFF42A5F5)
+val ElectricBlueContainer = Color(0xFF0B2239)
+val ElectricBlueSubtleTint = Color(0xFF071624)
+
+// Preserve legacy accent identifiers mapped cleanly to Electric Blue
+val AmberPrimary = ElectricBlue
+val AmberPressed = ElectricBluePressed
+val AmberMuted = ElectricBlueMuted
+val AmberContainer = ElectricBlueContainer
+val AmberSubtleTint = ElectricBlueSubtleTint
 
 val TextPrimary = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFFB8B8B8)
-val TextTertiary = Color(0xFF777777)
+val TextSecondary = Color(0xFFB3B3B3)
+val TextTertiary = Color(0xFF666666)
+val TextDisabled = Color(0xFF666666)
 
 val SuccessGreen = Color(0xFF2FBF71)
 val SuccessContainer = Color(0xFF0E2C1C)
 val ErrorRed = Color(0xFFE05260)
 val ErrorContainer = Color(0xFF2E1216)
-val WarningOrange = Color(0xFFE58F24)
+val WarningOrange = Color(0xFFFF9800)
 
-// High-contrast contrasting light surface for File(s) detected! dialog
-val DialogLightSurface = Color(0xFFF6F6F8)
-val DialogLightElevated = Color(0xFFFFFFFF)
-val DialogLightCard = DialogLightElevated
-val DialogLightBorder = Color(0xFFD6D6DC)
-val DialogLightInk = Color(0xFF121214)
-val DialogLightText = DialogLightInk
-val DialogLightSubInk = Color(0xFF55555C)
-val DialogLightSubtext = DialogLightSubInk
-val DialogAmberNoteBg = Color(0xFFFFF4E0)
-val DialogAmberNoteInk = Color(0xFFC25E00)
-val DialogWarningOrange = DialogAmberNoteInk
+// AMOLED Dialog tokens + explicit orange warning note color
+val DialogLightSurface = UdmSurfaceRaised
+val DialogLightElevated = UdmSurfaceElevated
+val DialogLightCard = UdmSurfaceElevated
+val DialogLightBorder = HairlineBorder
+val DialogLightInk = TextPrimary
+val DialogLightText = TextPrimary
+val DialogLightSubInk = TextSecondary
+val DialogLightSubtext = TextSecondary
+val DialogAmberNoteBg = Color(0xFF1A1104)
+val DialogAmberNoteInk = WarningOrange
+val DialogWarningOrange = WarningOrange

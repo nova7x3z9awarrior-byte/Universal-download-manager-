@@ -154,12 +154,12 @@ fun BrowserRightMenuDrawer(
                 )
         )
 
-        // Edge-attached right-side sliding drawer
+        // Edge-attached right-side sliding drawer (AMOLED surface, zero drop shadow)
         Surface(
             color = SecondaryBackground,
-            shape = RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp),
+            shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
             border = BorderStroke(1.dp, EmbossedBorder),
-            shadowElevation = 10.dp,
+            shadowElevation = 0.dp,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .width(drawerWidth)

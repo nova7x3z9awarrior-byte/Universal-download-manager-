@@ -20,91 +20,70 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmbossHighlight
-import com.example.ui.theme.EmbossRecessHighlight
-import com.example.ui.theme.EmbossShadow
+import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.ElectricBluePressed
+import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.UdmBgMain
+import com.example.ui.theme.UdmBgSecondary
+import com.example.ui.theme.UdmSurfaceElevated
 import com.example.ui.theme.UdmSurfaceRaised
-import com.example.ui.theme.UdmSurfaceRecessed
 
 /**
- * Tactile solid raised surface with subtle directional bevel (light top-left, dark bottom-right).
+ * Clean solid AMOLED surface with subtle 1.dp divider border (no glass, blur, bevel gradients, or heavy shadows).
  */
 @Composable
 fun EmbossedSurface(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 12.dp,
+    cornerRadius: Dp = 10.dp,
     shape: Shape = RoundedCornerShape(cornerRadius),
     backgroundColor: Color = UdmSurfaceRaised,
     borderColor: Color? = null,
-    highlightColor: Color = EmbossHighlight,
-    shadowColor: Color = EmbossShadow,
-    elevation: Dp = 4.dp,
+    highlightColor: Color = HairlineBorder,
+    shadowColor: Color = HairlineBorder,
+    elevation: Dp = 0.dp,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val bevelBrush = if (borderColor != null) {
-        Brush.linearGradient(colors = listOf(borderColor, borderColor))
-    } else {
-        Brush.linearGradient(
-            colors = listOf(highlightColor, backgroundColor, shadowColor),
-            start = Offset(0f, 0f),
-            end = Offset(600f, 600f)
-        )
-    }
+    val resolvedBorder = borderColor ?: HairlineBorder
     Box(
         modifier = modifier
-            .shadow(elevation = elevation, shape = shape, clip = false)
             .clip(shape)
             .background(backgroundColor)
-            .border(width = 1.dp, brush = bevelBrush, shape = shape),
+            .border(width = 1.dp, color = resolvedBorder, shape = shape),
         content = content
     )
 }
 
 /**
- * Recessed inset surface for input fields, address bar, and active/selected wells.
+ * Clean inset surface for input fields, address bar, and selected containers.
  */
 @Composable
 fun RecessedSurface(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 10.dp,
+    cornerRadius: Dp = 8.dp,
     shape: Shape = RoundedCornerShape(cornerRadius),
-    backgroundColor: Color = UdmSurfaceRecessed,
+    backgroundColor: Color = UdmBgSecondary,
     borderColor: Color? = null,
     accentBorder: Color? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val resolvedBorder = borderColor ?: accentBorder
-    val bevelBrush = if (resolvedBorder != null) {
-        Brush.linearGradient(colors = listOf(resolvedBorder, resolvedBorder))
-    } else {
-        Brush.linearGradient(
-            colors = listOf(EmbossShadow, backgroundColor, EmbossRecessHighlight),
-            start = Offset(0f, 0f),
-            end = Offset(500f, 500f)
-        )
-    }
+    val resolvedBorder = borderColor ?: accentBorder ?: HairlineBorder
     Box(
         modifier = modifier
             .clip(shape)
             .background(backgroundColor)
-            .border(width = 1.dp, brush = bevelBrush, shape = shape),
+            .border(width = 1.dp, color = resolvedBorder, shape = shape),
         content = content
     )
 }
 
 /**
- * Raised tactile action button without cut-off text or flat generic styling.
+ * Clean solid action button with high contrast on AMOLED Black.
  */
 @Composable
 fun EmbossedButton(
@@ -112,28 +91,25 @@ fun EmbossedButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     isAccent: Boolean = false,
-    shape: Shape = RoundedCornerShape(10.dp),
+    shape: Shape = RoundedCornerShape(8.dp),
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     val bg = when {
-        !enabled -> UdmSurfaceRecessed
-        isAccent -> AmberPrimary
-        else -> UdmSurfaceRaised
+        !enabled -> UdmBgSecondary
+        isAccent -> ElectricBlue
+        else -> UdmSurfaceElevated
     }
     val border = if (isAccent && enabled) {
-        BorderStroke(1.dp, Color(0xFFFFD070))
+        BorderStroke(1.dp, ElectricBluePressed)
     } else {
-        BorderStroke(
-            1.dp,
-            Brush.linearGradient(listOf(EmbossHighlight, EmbossShadow))
-        )
+        BorderStroke(1.dp, HairlineBorder)
     }
     Surface(
         color = bg,
         shape = shape,
         border = border,
-        shadowElevation = if (enabled) 4.dp else 0.dp,
+        shadowElevation = 0.dp,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(shape)
@@ -149,7 +125,7 @@ fun EmbossedButton(
 }
 
 /**
- * Custom UDM chamfered embossed brand mark matching the adaptive launcher icon.
+ * Original UDM geometric brand mark matching the AMOLED Black & Electric Blue launcher icon.
  */
 @Composable
 fun UdmBrandMark(
@@ -158,59 +134,49 @@ fun UdmBrandMark(
 ) {
     Canvas(modifier = modifier.size(size)) {
         val w = this.size.width
-        val h = this.size.height
         val s = w / 108f
 
-        // Chamfered slab
-        val slab = Path().apply {
-            moveTo(22f * s, 10f * s)
-            lineTo(86f * s, 10f * s)
-            lineTo(98f * s, 22f * s)
-            lineTo(98f * s, 86f * s)
-            lineTo(86f * s, 98f * s)
-            lineTo(22f * s, 98f * s)
-            lineTo(10f * s, 86f * s)
-            lineTo(10f * s, 22f * s)
-            close()
-        }
-        drawPath(slab, color = UdmSurfaceRaised)
-        drawPath(
-            slab,
-            brush = Brush.linearGradient(listOf(EmbossHighlight, EmbossShadow)),
-            style = Stroke(width = 2.2f * s)
-        )
+        // Pure AMOLED base circle/tile frame
+        drawRect(color = UdmBgMain)
 
-        // U-cradle
+        // Geometric white U-cradle centered inside safe zone
         val cradle = Path().apply {
-            moveTo(28f * s, 32f * s)
-            lineTo(39f * s, 32f * s)
-            lineTo(39f * s, 66f * s)
-            lineTo(44f * s, 72f * s)
-            lineTo(64f * s, 72f * s)
-            lineTo(69f * s, 66f * s)
-            lineTo(69f * s, 32f * s)
-            lineTo(80f * s, 32f * s)
-            lineTo(80f * s, 70f * s)
-            lineTo(68f * s, 82f * s)
-            lineTo(40f * s, 82f * s)
-            lineTo(28f * s, 70f * s)
+            moveTo(31f * s, 34f * s)
+            lineTo(39f * s, 34f * s)
+            lineTo(39f * s, 63f * s)
+            lineTo(45f * s, 69f * s)
+            lineTo(63f * s, 69f * s)
+            lineTo(69f * s, 63f * s)
+            lineTo(69f * s, 34f * s)
+            lineTo(77f * s, 34f * s)
+            lineTo(77f * s, 67f * s)
+            lineTo(67f * s, 77f * s)
+            lineTo(41f * s, 77f * s)
+            lineTo(31f * s, 67f * s)
             close()
         }
         drawPath(cradle, color = TextPrimary)
 
-        // Amber velocity bolt
-        val bolt = Path().apply {
-            moveTo(49f * s, 22f * s)
-            lineTo(59f * s, 22f * s)
-            lineTo(59f * s, 46f * s)
-            lineTo(67f * s, 38f * s)
-            lineTo(73f * s, 44f * s)
-            lineTo(54f * s, 63f * s)
-            lineTo(35f * s, 44f * s)
-            lineTo(41f * s, 38f * s)
-            lineTo(49f * s, 46f * s)
+        // Upper electric blue flux chevron
+        val topChevron = Path().apply {
+            moveTo(54f * s, 25f * s)
+            lineTo(64f * s, 35f * s)
+            lineTo(59f * s, 40f * s)
+            lineTo(54f * s, 35f * s)
+            lineTo(49f * s, 40f * s)
+            lineTo(44f * s, 35f * s)
             close()
         }
-        drawPath(bolt, color = AmberPrimary)
+        drawPath(topChevron, color = ElectricBlue)
+
+        // Central electric blue interlocking diamond prism
+        val corePrism = Path().apply {
+            moveTo(54f * s, 39f * s)
+            lineTo(65f * s, 50f * s)
+            lineTo(54f * s, 61f * s)
+            lineTo(43f * s, 50f * s)
+            close()
+        }
+        drawPath(corePrism, color = ElectricBlue)
     }
 }

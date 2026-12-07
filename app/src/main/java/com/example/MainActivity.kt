@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,8 +33,11 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +49,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +61,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -80,8 +86,10 @@ import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmbossedDivider
+import com.example.ui.theme.EmbossedRaised
 import com.example.ui.theme.PrimaryBackground
 import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.UdmTheme
 import kotlinx.coroutines.flow.map
@@ -216,6 +224,12 @@ private fun UdmRoot(
         }
     }
 
+    var showExitAppDialog by remember { mutableStateOf(false) }
+
+    BackHandler(enabled = showTopLevelNav && !showExitAppDialog && navController.previousBackStackEntry == null) {
+        showExitAppDialog = true
+    }
+
     LaunchedEffect(pendingTab) {
         when (pendingTab) {
             "downloads" -> {
@@ -227,6 +241,36 @@ private fun UdmRoot(
                 onConsumePendingTab()
             }
         }
+    }
+
+    if (showExitAppDialog) {
+        AlertDialog(
+            onDismissRequest = { showExitAppDialog = false },
+            containerColor = EmbossedRaised,
+            titleContentColor = TextPrimary,
+            textContentColor = TextSecondary,
+            title = { Text("Exit UDM?") },
+            text = {
+                Text("Are you sure you want to exit Universal Download Manager? Active background downloads will continue running safely.")
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showExitAppDialog = false
+                        (context as? Activity)?.finish()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.White),
+                    modifier = Modifier.testTag("confirm_exit_udm_button")
+                ) {
+                    Text("EXIT", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitAppDialog = false }) {
+                    Text("CANCEL", color = TextSecondary)
+                }
+            }
+        )
     }
 
     BoxWithConstraints(

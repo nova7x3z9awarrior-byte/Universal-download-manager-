@@ -1,12 +1,14 @@
 package com.example.browser
 
 import android.content.Context
-import java.net.URI
 import com.example.data.local.entity.WebsiteExceptionEntity
 import com.example.data.preferences.AppPreferencesRepository
 import com.example.data.preferences.AppSettings
 import com.example.domain.model.ScriptBlockingMode
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -14,7 +16,9 @@ import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
+import java.net.URI
 import java.util.Locale
+import java.util.UUID
 
 @Serializable
 data class FilterListBundle(
@@ -36,9 +40,30 @@ enum class BlockReason {
     THIRD_PARTY_RESOURCE
 }
 
+enum class ResourceCategory {
+    ADVERTISING,
+    TRACKING,
+    ANALYTICS,
+    POPUP_REDIRECT,
+    MEDIA_STREAM,
+    PLAYER_SCRIPT,
+    NORMAL_SITE_RESOURCE
+}
+
 data class RequestFilterDecision(
     val shouldBlock: Boolean,
-    val reason: BlockReason? = null
+    val reason: BlockReason? = null,
+    val category: ResourceCategory = ResourceCategory.NORMAL_SITE_RESOURCE
+)
+
+data class BlockedRequestLogEntry(
+    val id: String = UUID.randomUUID().toString(),
+    val timestamp: Long = System.currentTimeMillis(),
+    val host: String,
+    val sanitizedUrl: String,
+    val category: ResourceCategory,
+    val reason: BlockReason,
+    val duringMediaPlayback: Boolean = false
 )
 
 class AdBlockEngine(
@@ -53,6 +78,9 @@ class AdBlockEngine(
     @Volatile
     private var activeBundle: FilterListBundle = builtInDefaultBundle()
 
+    private val _blockedLogs = MutableStateFlow<List<BlockedRequestLogEntry>>(emptyList())
+    val blockedLogs: StateFlow<List<BlockedRequestLogEntry>> = _blockedLogs.asStateFlow()
+
     suspend fun initialize() = withContext(Dispatchers.IO) {
         val loaded = loadBundleFromFile(cacheFile)
             ?: loadBundleFromFile(lkgFile)
@@ -66,12 +94,85 @@ class AdBlockEngine(
             b.maliciousAdDomains.size + b.popupDomains.size
     }
 
+    fun clearBlockedLogs() {
+        _blockedLogs.value = emptyList()
+    }
+
+    fun classifyResource(
+        requestUrl: String,
+        isScriptHint: Boolean = false,
+        acceptHeader: String = "",
+        rangeHeader: String = ""
+    ): ResourceCategory {
+        val reqUri = runCatching { URI(requestUrl) }.getOrNull() ?: return ResourceCategory.NORMAL_SITE_RESOURCE
+        val reqHost = reqUri.host?.lowercase(Locale.US)?.removePrefix("www.") ?: ""
+        val pathLower = (reqUri.path ?: "").lowercase(Locale.US)
+        val fullLower = requestUrl.lowercase(Locale.US)
+        val acceptLower = acceptHeader.lowercase(Locale.US)
+        val bundle = activeBundle
+
+        // Explicit media stream & segment detection takes highest safety priority
+        val isMediaPath = pathLower.endsWith(".mp4") || pathLower.endsWith(".m4v") ||
+            pathLower.endsWith(".webm") || pathLower.endsWith(".mkv") ||
+            pathLower.endsWith(".mov") || pathLower.endsWith(".ts") ||
+            pathLower.endsWith(".m2ts") || pathLower.endsWith(".m4s") ||
+            pathLower.endsWith(".m3u8") || pathLower.endsWith(".mpd") ||
+            pathLower.endsWith(".mp3") || pathLower.endsWith(".m4a") ||
+            pathLower.endsWith(".aac") || pathLower.endsWith(".ogg") ||
+            pathLower.endsWith(".opus") || pathLower.endsWith(".flac") ||
+            pathLower.endsWith(".wav") || pathLower.endsWith(".vtt") ||
+            pathLower.endsWith(".srt") ||
+            fullLower.contains(".m3u8?") || fullLower.contains(".mpd?") ||
+            fullLower.contains(".mp4?") || fullLower.contains(".m4s?") ||
+            fullLower.contains("mime=video") || fullLower.contains("mime=audio")
+
+        val isMediaHeader = acceptLower.startsWith("video/") ||
+            acceptLower.startsWith("audio/") ||
+            acceptLower.contains("application/vnd.apple.mpegurl") ||
+            acceptLower.contains("application/x-mpegurl") ||
+            acceptLower.contains("application/dash+xml") ||
+            (rangeHeader.isNotBlank() && !isScriptHint && !pathLower.endsWith(".js"))
+
+        if (isMediaPath || isMediaHeader) {
+            return ResourceCategory.MEDIA_STREAM
+        }
+
+        // Known video/audio player dependency scripts must never be stripped unless malicious
+        val isKnownPlayerScript = (isScriptHint || pathLower.endsWith(".js") || pathLower.endsWith(".mjs")) &&
+            PLAYER_SCRIPT_KEYWORDS.any { keyword ->
+                pathLower.contains(keyword) || reqHost.contains("player.")
+            } &&
+            !matchesDomain(reqHost, bundle.maliciousAdDomains) &&
+            !matchesDomain(reqHost, bundle.popupDomains)
+
+        if (isKnownPlayerScript) {
+            return ResourceCategory.PLAYER_SCRIPT
+        }
+
+        if (matchesDomain(reqHost, bundle.maliciousAdDomains) || matchesDomain(reqHost, bundle.popupDomains)) {
+            return ResourceCategory.POPUP_REDIRECT
+        }
+        if (matchesDomain(reqHost, bundle.adDomains)) {
+            return ResourceCategory.ADVERTISING
+        }
+        if (matchesDomain(reqHost, bundle.trackingDomains)) {
+            return ResourceCategory.TRACKING
+        }
+        if (matchesDomain(reqHost, bundle.analyticsDomains)) {
+            return ResourceCategory.ANALYTICS
+        }
+        return ResourceCategory.NORMAL_SITE_RESOURCE
+    }
+
     fun evaluateRequest(
         requestUrl: String,
         pageUrl: String?,
         isScriptHint: Boolean,
         settings: AppSettings,
-        exception: WebsiteExceptionEntity?
+        exception: WebsiteExceptionEntity?,
+        acceptHeader: String = "",
+        rangeHeader: String = "",
+        duringMediaPlayback: Boolean = false
     ): RequestFilterDecision {
         val reqUri = runCatching { URI(requestUrl) }.getOrNull() ?: return RequestFilterDecision(false)
         val reqHost = reqUri.host?.lowercase(Locale.US)?.removePrefix("www.") ?: return RequestFilterDecision(false)
@@ -79,62 +180,119 @@ class AdBlockEngine(
             runCatching { URI(it).host?.lowercase(Locale.US)?.removePrefix("www.") }.getOrNull()
         }
         val isThirdParty = pageHost != null && !isSameSite(reqHost, pageHost)
+        val category = classifyResource(requestUrl, isScriptHint, acceptHeader, rangeHeader)
+        val bundle = activeBundle
+
+        // Protect video/audio streams and legitimate HTML5 player scripts from breaking playback
+        if (category == ResourceCategory.MEDIA_STREAM) {
+            if (settings.adBlockEnabled &&
+                settings.blockMaliciousAdDomains &&
+                exception?.disableAdBlocking != true &&
+                matchesDomain(reqHost, bundle.maliciousAdDomains)
+            ) {
+                return recordBlock(requestUrl, reqHost, category, BlockReason.MALICIOUS_AD, duringMediaPlayback)
+            }
+            return RequestFilterDecision(false, null, category)
+        }
+
+        if (category == ResourceCategory.PLAYER_SCRIPT) {
+            return RequestFilterDecision(false, null, category)
+        }
 
         val adBlockingActive = settings.adBlockEnabled &&
             settings.filterListsEnabled &&
             exception?.disableAdBlocking != true
 
         val allowAdsForSite = exception?.allowAds == true
-        val bundle = activeBundle
 
         if (adBlockingActive) {
             if (settings.blockMaliciousAdDomains && matchesDomain(reqHost, bundle.maliciousAdDomains)) {
-                return RequestFilterDecision(true, BlockReason.MALICIOUS_AD)
+                return recordBlock(requestUrl, reqHost, ResourceCategory.POPUP_REDIRECT, BlockReason.MALICIOUS_AD, duringMediaPlayback)
             }
             if (settings.blockPopupWindows && matchesDomain(reqHost, bundle.popupDomains)) {
-                return RequestFilterDecision(true, BlockReason.POPUP)
+                return recordBlock(requestUrl, reqHost, ResourceCategory.POPUP_REDIRECT, BlockReason.POPUP, duringMediaPlayback)
             }
             if (!allowAdsForSite && settings.blockAdDomains && matchesDomain(reqHost, bundle.adDomains)) {
-                return RequestFilterDecision(true, BlockReason.ADVERTISING)
+                return recordBlock(requestUrl, reqHost, ResourceCategory.ADVERTISING, BlockReason.ADVERTISING, duringMediaPlayback)
             }
             if (settings.blockTrackingDomains && matchesDomain(reqHost, bundle.trackingDomains)) {
-                return RequestFilterDecision(true, BlockReason.TRACKING)
+                return recordBlock(requestUrl, reqHost, ResourceCategory.TRACKING, BlockReason.TRACKING, duringMediaPlayback)
             }
             if (settings.blockAnalyticsDomains && matchesDomain(reqHost, bundle.analyticsDomains)) {
-                return RequestFilterDecision(true, BlockReason.ANALYTICS)
+                return recordBlock(requestUrl, reqHost, ResourceCategory.ANALYTICS, BlockReason.ANALYTICS, duringMediaPlayback)
             }
         }
 
-        // Script & third-party resource filtering
+        // Script & non-media third-party resource filtering
         val pathLower = (reqUri.path ?: "").lowercase(Locale.US)
         val looksLikeScript = isScriptHint || pathLower.endsWith(".js") || pathLower.endsWith(".mjs")
 
         if (looksLikeScript) {
             if (settings.blockAdvertisingScripts && !allowAdsForSite && matchesDomain(reqHost, bundle.adDomains)) {
-                return RequestFilterDecision(true, BlockReason.ADVERTISING)
+                return recordBlock(requestUrl, reqHost, ResourceCategory.ADVERTISING, BlockReason.ADVERTISING, duringMediaPlayback)
             }
-            if (settings.blockTrackingScripts && (matchesDomain(reqHost, bundle.trackingDomains) || matchesDomain(reqHost, bundle.analyticsDomains))) {
-                return RequestFilterDecision(true, BlockReason.TRACKING)
+            if (settings.blockTrackingScripts &&
+                (matchesDomain(reqHost, bundle.trackingDomains) || matchesDomain(reqHost, bundle.analyticsDomains))
+            ) {
+                return recordBlock(requestUrl, reqHost, ResourceCategory.TRACKING, BlockReason.TRACKING, duringMediaPlayback)
             }
             val block3pScripts = when {
                 exception?.allowThirdPartyScripts == true -> false
+                exception?.disableAdBlocking == true -> false
                 settings.scriptBlockingMode == ScriptBlockingMode.STRICT -> true
                 settings.scriptBlockingMode == ScriptBlockingMode.NORMAL -> false
                 else -> settings.blockThirdPartyScripts
             }
-            if (isThirdParty && block3pScripts) {
-                return RequestFilterDecision(true, BlockReason.THIRD_PARTY_SCRIPT)
+            if (isThirdParty && block3pScripts && !isTrustedPlayerHost(reqHost)) {
+                return recordBlock(requestUrl, reqHost, ResourceCategory.NORMAL_SITE_RESOURCE, BlockReason.THIRD_PARTY_SCRIPT, duringMediaPlayback)
             }
-        } else if (isThirdParty && settings.restrictThirdPartyResources && exception?.allowThirdPartyScripts != true) {
-            // Restrict non-essential third-party subresources in strict/custom configurations
-            val isMediaOrFont = pathLower.endsWith(".mp4") || pathLower.endsWith(".webm") ||
-                pathLower.endsWith(".m3u8") || pathLower.endsWith(".mp3") || pathLower.endsWith(".m4a")
-            if (!isMediaOrFont && (pathLower.endsWith(".beacon") || pathLower.contains("pixel") || pathLower.contains("telemetry"))) {
-                return RequestFilterDecision(true, BlockReason.THIRD_PARTY_RESOURCE)
+        } else if (isThirdParty &&
+            settings.restrictThirdPartyResources &&
+            exception?.allowThirdPartyScripts != true &&
+            exception?.disableAdBlocking != true
+        ) {
+            if (pathLower.endsWith(".beacon") || pathLower.contains("/pixel") || pathLower.contains("telemetry")) {
+                return recordBlock(requestUrl, reqHost, ResourceCategory.TRACKING, BlockReason.THIRD_PARTY_RESOURCE, duringMediaPlayback)
             }
         }
 
-        return RequestFilterDecision(false)
+        return RequestFilterDecision(false, null, category)
+    }
+
+    private fun recordBlock(
+        rawUrl: String,
+        host: String,
+        category: ResourceCategory,
+        reason: BlockReason,
+        duringMediaPlayback: Boolean
+    ): RequestFilterDecision {
+        val entry = BlockedRequestLogEntry(
+            host = host,
+            sanitizedUrl = sanitizeUrlForLog(rawUrl),
+            category = category,
+            reason = reason,
+            duringMediaPlayback = duringMediaPlayback
+        )
+        synchronized(this) {
+            _blockedLogs.value = (listOf(entry) + _blockedLogs.value).take(80)
+        }
+        return RequestFilterDecision(true, reason, category)
+    }
+
+    fun sanitizeUrlForLog(rawUrl: String): String {
+        val uri = runCatching { URI(rawUrl) }.getOrNull() ?: return rawUrl.take(120)
+        val scheme = uri.scheme ?: "https"
+        val host = uri.host ?: return rawUrl.take(120)
+        val path = uri.rawPath.orEmpty()
+        val query = uri.rawQuery
+        if (query.isNullOrBlank()) {
+            return "$scheme://$host$path".take(180)
+        }
+        val redactedParams = query.split('&').take(5).joinToString("&") { pair ->
+            val key = pair.substringBefore('=')
+            "$key=[redacted]"
+        }
+        return "$scheme://$host$path?$redactedParams".take(180)
     }
 
     fun isPopupDomainBlocked(targetUrl: String, settings: AppSettings, exception: WebsiteExceptionEntity?): Boolean {
@@ -145,6 +303,14 @@ class AdBlockEngine(
         return matchesDomain(host, activeBundle.popupDomains) ||
             matchesDomain(host, activeBundle.maliciousAdDomains) ||
             (exception?.allowAds != true && matchesDomain(host, activeBundle.adDomains))
+    }
+
+    fun isSameRootDomain(urlA: String?, urlB: String?): Boolean {
+        val hostA = urlA?.let { runCatching { URI(it).host?.lowercase(Locale.US)?.removePrefix("www.") }.getOrNull() }
+            ?: return false
+        val hostB = urlB?.let { runCatching { URI(it).host?.lowercase(Locale.US)?.removePrefix("www.") }.getOrNull() }
+            ?: return false
+        return isSameSite(hostA, hostB)
     }
 
     suspend fun refreshFilterLists(remoteListUrl: String? = null): Result<String> = withContext(Dispatchers.IO) {
@@ -167,7 +333,6 @@ class AdBlockEngine(
                 base.copy(version = nextVersion)
             }
 
-            // Persist LKG & active cache safely
             val serialized = json.encodeToString(updatedBundle)
             if (cacheFile.exists()) {
                 cacheFile.copyTo(lkgFile, overwrite = true)
@@ -184,7 +349,6 @@ class AdBlockEngine(
             }
             nextVersion
         }.onFailure {
-            // Safe fallback to last-known-good bundle
             loadBundleFromFile(lkgFile)?.let { activeBundle = it }
         }
     }
@@ -239,7 +403,14 @@ class AdBlockEngine(
 
     private fun isSameSite(hostA: String, hostB: String): Boolean {
         if (hostA == hostB) return true
-        return hostA.endsWith(".$hostB") || hostB.endsWith(".$hostA")
+        if (hostA.endsWith(".$hostB") || hostB.endsWith(".$hostA")) return true
+        val rootA = hostA.split('.').takeLast(2).joinToString(".")
+        val rootB = hostB.split('.').takeLast(2).joinToString(".")
+        return rootA.isNotBlank() && rootA == rootB
+    }
+
+    private fun isTrustedPlayerHost(host: String): Boolean {
+        return TRUSTED_MEDIA_CDN_KEYWORDS.any { host.contains(it) }
     }
 
     private fun builtInDefaultBundle(): FilterListBundle {
@@ -350,6 +521,20 @@ class AdBlockEngine(
                 "poperblocker.com",
                 "redirectvoluum.com"
             )
+        )
+    }
+
+    companion object {
+        private val PLAYER_SCRIPT_KEYWORDS = listOf(
+            "hls.js", "hls.min.js", "dash.all", "dash.js", "video.js", "video.min.js",
+            "videojs", "shaka-player", "jwplayer", "plyr", "clappr", "flowplayer",
+            "fluidplayer", "mediaelement", "/player/", "player-", "embed-player"
+        )
+
+        private val TRUSTED_MEDIA_CDN_KEYWORDS = listOf(
+            "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com", "vjs.zencdn.net",
+            "jwpcdn.com", "akamaihd.net", "cloudfront.net", "googlevideo.com",
+            "vimeocdn.com", "twimg.com", "fbcdn.net"
         )
     }
 }

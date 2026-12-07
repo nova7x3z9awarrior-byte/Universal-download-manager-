@@ -101,6 +101,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun BrowserTabsDrawerOverlay(
     visible: Boolean,
+    externalDragFraction: Float? = null,
     tabs: List<BrowserTabState>,
     activeTabId: String,
     activeTabCanGoBack: Boolean,
@@ -134,24 +135,34 @@ fun BrowserTabsDrawerOverlay(
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
 
-    LaunchedEffect(visible) {
+    LaunchedEffect(externalDragFraction) {
+        if (externalDragFraction != null) {
+            keepComposed = true
+            openFraction.snapTo(externalDragFraction.coerceIn(0f, 1f))
+        }
+    }
+
+    LaunchedEffect(visible, externalDragFraction == null) {
+        if (externalDragFraction != null) return@LaunchedEffect
         if (visible) {
             keepComposed = true
             openFraction.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
             )
         } else {
             reorderMode = false
-            openFraction.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
-            )
+            if (openFraction.value > 0f) {
+                openFraction.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+                )
+            }
             keepComposed = false
         }
     }
 
-    if (keepComposed || visible) {
+    if (keepComposed || visible || externalDragFraction != null) {
         BackHandler(enabled = visible && !showActionPopup && urlStackToShow == null) {
             onDismiss()
         }
@@ -170,7 +181,7 @@ fun BrowserTabsDrawerOverlay(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.62f * openFraction.value.coerceIn(0f, 1f)))
+                    .background(Color.Black.copy(alpha = 0.68f * openFraction.value.coerceIn(0f, 1f)))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -178,12 +189,12 @@ fun BrowserTabsDrawerOverlay(
                     )
             )
 
-            // Left-side sliding drawer
+            // Left-side sliding drawer (solid AMOLED surface, no blurred shadow)
             Surface(
                 color = SecondaryBackground,
-                shape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+                shape = RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp),
                 border = BorderStroke(1.dp, EmbossedBorder),
-                shadowElevation = 10.dp,
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
                     .width(drawerWidth)
@@ -203,7 +214,7 @@ fun BrowserTabsDrawerOverlay(
                             },
                             onDragEnd = {
                                 val vx = velocityTracker.calculateVelocity().x
-                                val shouldDismiss = vx < -550f || openFraction.value < 0.72f
+                                val shouldDismiss = vx < -500f || openFraction.value < 0.72f
                                 scope.launch {
                                     if (shouldDismiss) {
                                         openFraction.animateTo(

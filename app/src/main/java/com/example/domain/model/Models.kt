@@ -105,7 +105,8 @@ data class MediaVariantChoice(
     val resolution: String? = null,
     val qualityLabel: String = "Default",
     val bandwidthBps: Long = 0L,
-    val mimeType: String? = null
+    val mimeType: String? = null,
+    val audioTrackUrl: String? = null
 )
 
 data class DetectedBrowserMedia(
@@ -127,7 +128,12 @@ data class DetectedBrowserMedia(
     val isTsOrHls: Boolean = false,
     val subVariants: List<String> = emptyList(),
     val variants: List<MediaVariantChoice> = emptyList(),
-    val sourceTypeLabel: String = "HTTP"
+    val sourceTypeLabel: String = "HTTP",
+    val audioTrackUrl: String? = null,
+    val requestHeadersJson: String? = null,
+    val isEncrypted: Boolean = false,
+    val isSegmentedChunk: Boolean = false,
+    val hasEmbeddedAudio: Boolean = true
 )
 
 @Serializable
@@ -206,14 +212,27 @@ data class HlsVariantInfo(
     val resolution: String? = null,
     val formattedResolution: String? = null,
     val codecs: String? = null,
-    val label: String = "Stream"
+    val label: String = "Stream",
+    val audioGroupId: String? = null,
+    val audioTrackUrl: String? = null
+)
+
+data class HlsRenditionInfo(
+    val type: String, // AUDIO or SUBTITLES
+    val groupId: String,
+    val name: String,
+    val language: String? = null,
+    val uri: String? = null,
+    val isDefault: Boolean = false
 )
 
 data class HlsManifestInfo(
     val masterUrl: String,
     val isMasterPlaylist: Boolean = false,
     val hasEncryption: Boolean = false,
+    val encryptionMethod: String? = null,
     val variants: List<HlsVariantInfo> = emptyList(),
+    val renditions: List<HlsRenditionInfo> = emptyList(),
     val segmentUrls: List<String> = emptyList(),
     val totalDurationMs: Long = 0L,
     val initSegmentUrl: String? = null
@@ -226,12 +245,17 @@ data class DashRepresentationInfo(
     val bandwidthBps: Long = 0L,
     val width: Int? = null,
     val height: Int? = null,
-    val baseUrl: String? = null
+    val baseUrl: String? = null,
+    val isAudioOnly: Boolean = false,
+    val language: String? = null,
+    val segmentUrls: List<String> = emptyList(),
+    val initSegmentUrl: String? = null
 )
 
 data class DashManifestInfo(
     val manifestUrl: String,
     val durationMs: Long = 0L,
     val hasContentProtection: Boolean = false,
-    val representations: List<DashRepresentationInfo> = emptyList()
+    val representations: List<DashRepresentationInfo> = emptyList(),
+    val audioRepresentations: List<DashRepresentationInfo> = emptyList()
 )

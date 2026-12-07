@@ -369,5 +369,85 @@ class UdmRobolectricTest {
             }
         }
     }
+
+    @Test
+    fun adBlockEngine_exemptsVideoStreamsAndRedactsDiagnostics() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val engine = AdBlockEngine(context, OkHttpClient(), AppPreferencesRepository(context))
+        val settings = AppSettings(
+            adBlockEnabled = true,
+            blockAdDomains = true,
+            blockTrackingDomains = true,
+            scriptBlockingMode = ScriptBlockingMode.STRICT,
+            blockThirdPartyScripts = true
+        )
+
+        val hlsSegment = engine.evaluateRequest(
+            requestUrl = "https://cdn-edge.other.net/hls/1080p.m3u8?token=secret123",
+            pageUrl = "https://player-site.example/watch",
+            isScriptHint = false,
+            acceptHeader = "application/vnd.apple.mpegurl",
+            rangeHeader = null,
+            duringMediaPlayback = true,
+            settings = settings,
+            exception = null
+        )
+        assertFalse(hlsSegment.shouldBlock)
+
+        val playerScript = engine.evaluateRequest(
+            requestUrl = "https://cdn.jsdelivr.net/npm/hls.js@1.5.0/dist/hls.min.js",
+            pageUrl = "https://player-site.example/watch",
+            isScriptHint = true,
+            settings = settings,
+            exception = null
+        )
+        assertFalse(playerScript.shouldBlock)
+
+        val tracker = engine.evaluateRequest(
+            requestUrl = "https://www.google-analytics.com/collect?v=1&tid=UA-SECRET",
+            pageUrl = "https://player-site.example/watch",
+            isScriptHint = false,
+            settings = settings,
+            exception = null
+        )
+        assertTrue(tracker.shouldBlock)
+        val latestLog = engine.blockedLogs.value.firstOrNull()
+        assertTrue(latestLog != null)
+        assertFalse(latestLog!!.redactedUrl.contains("UA-SECRET"))
+        assertTrue(latestLog.redactedUrl.contains("tid=<redacted>"))
+    }
+
+    @Test
+    fun browserExitPowerButton_showsConfirmationDialog_andDefaultUrlIsGoogle() {
+        composeRule.waitForIdle()
+
+        val urlNode = composeRule.onNodeWithTag("browser_url_input")
+        val initialText = urlNode.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertTrue("Expected Google default homepage, got $initialText", initialText.startsWith("https://www.google.com"))
+
+        // Verify Detected Files layout elements are all visible
+        composeRule.onNodeWithTag("browser_download_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("File(s) detected!").assertIsDisplayed()
+        composeRule.onNodeWithText("Select any file to download").assertIsDisplayed()
+        composeRule.onNodeWithTag("detected_reset_button").assertIsDisplayed()
+        composeRule.onNodeWithText("Select files to download").assertIsDisplayed()
+        composeRule.onNodeWithText("Select all").assertIsDisplayed()
+        composeRule.onNodeWithTag("detected_clear_all_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("detected_sort_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("detected_close_button").performClick()
+        composeRule.waitForIdle()
+
+        // Verify Power button triggers Exit Browser confirmation dialog
+        composeRule.onNodeWithTag("browser_tabs_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("drawer_power_exit_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Exit Browser?").assertIsDisplayed()
+        composeRule.onNodeWithTag("confirm_exit_browser_button").assertIsDisplayed()
+        composeRule.onNodeWithText("CANCEL").performClick()
+        composeRule.waitForIdle()
+    }
 }
+
 
