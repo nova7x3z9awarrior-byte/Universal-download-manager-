@@ -387,7 +387,7 @@ class UdmRobolectricTest {
             pageUrl = "https://player-site.example/watch",
             isScriptHint = false,
             acceptHeader = "application/vnd.apple.mpegurl",
-            rangeHeader = null,
+            rangeHeader = "",
             duringMediaPlayback = true,
             settings = settings,
             exception = null
@@ -413,8 +413,8 @@ class UdmRobolectricTest {
         assertTrue(tracker.shouldBlock)
         val latestLog = engine.blockedLogs.value.firstOrNull()
         assertTrue(latestLog != null)
-        assertFalse(latestLog!!.redactedUrl.contains("UA-SECRET"))
-        assertTrue(latestLog.redactedUrl.contains("tid=<redacted>"))
+        assertFalse(latestLog!!.sanitizedUrl.contains("UA-SECRET"))
+        assertTrue(latestLog.sanitizedUrl.contains("tid=[redacted]"))
     }
 
     @Test
