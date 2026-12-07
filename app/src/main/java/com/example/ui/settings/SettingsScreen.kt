@@ -4,10 +4,10 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -18,9 +18,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.Folder
@@ -53,7 +55,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -61,17 +63,21 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.AppContainer
 import com.example.data.preferences.AppSettings
+import com.example.domain.model.AccentColorOption
+import com.example.domain.model.ThemeMode
 import com.example.ui.components.EmbossedSurface
 import com.example.ui.components.UdmBrandMark
+import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmbossedBorder
-import com.example.ui.theme.EmbossedDivider
 import com.example.ui.theme.EmbossedRaised
+import com.example.ui.theme.OnAccent
 import com.example.ui.theme.PrimaryBackground
 import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.accentColorValue
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -143,8 +149,110 @@ fun SettingsScreen(
         }
 
         item {
+            SettingsSectionHeader("APPEARANCE")
+            EmbossedSurface(backgroundColor = SecondaryBackground, cornerRadius = 8.dp) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Theme", style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ThemeMode.entries.forEach { mode ->
+                                val selected = settings.themeMode == mode
+                                Surface(
+                                    color = if (selected) AmberPrimary else PrimaryBackground,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable {
+                                            scope.launch {
+                                                container.preferencesRepository.update { it.copy(themeMode = mode) }
+                                            }
+                                        }
+                                        .testTag("settings_theme_${mode.name.lowercase()}")
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(vertical = 10.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = mode.label,
+                                            style = MaterialTheme.typography.labelLarge.copy(
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                                            ),
+                                            color = if (selected) OnAccent else TextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(color = SubtleDivider)
+
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Accent Color", style = MaterialTheme.typography.bodyLarge, color = TextPrimary)
+                            Text(
+                                text = settings.accentColor.label,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = AmberPrimary
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            AccentColorOption.entries.forEach { option ->
+                                val selected = settings.accentColor == option
+                                val swatchColor = accentColorValue(option)
+                                Box(
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .clip(CircleShape)
+                                        .background(if (selected) AmberContainer else androidx.compose.ui.graphics.Color.Transparent)
+                                        .clickable {
+                                            scope.launch {
+                                                container.preferencesRepository.update { it.copy(accentColor = option) }
+                                            }
+                                        }
+                                        .testTag("settings_accent_${option.name.lowercase()}"),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(swatchColor),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        if (selected) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Check,
+                                                contentDescription = "${option.label} selected",
+                                                tint = OnAccent,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
             SettingsSectionHeader("DOWNLOAD ENGINE")
-            EmbossedSurface(backgroundColor = SecondaryBackground, cornerRadius = 14.dp) {
+            EmbossedSurface(backgroundColor = SecondaryBackground, cornerRadius = 8.dp) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Column {
                         Row(
@@ -169,7 +277,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
 
                     Column {
                         Row(
@@ -199,7 +307,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
 
                     // Speed limiter
                     Column {
@@ -231,7 +339,7 @@ fun SettingsScreen(
                         )
                     }
 
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
 
                     SettingsToggleRow(
                         title = "Wi-Fi Only Downloads",
@@ -242,7 +350,7 @@ fun SettingsScreen(
                         }
                     )
 
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
 
                     SettingsToggleRow(
                         title = "Auto-Retry on Network Restore",
@@ -253,7 +361,7 @@ fun SettingsScreen(
                         }
                     )
 
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
 
                     SettingsToggleRow(
                         title = "Convert TS streams to MP4 / AAC by default",
@@ -264,7 +372,7 @@ fun SettingsScreen(
                         }
                     )
 
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
 
                     SettingsToggleRow(
                         title = "Clipboard Link Detection",
@@ -275,7 +383,7 @@ fun SettingsScreen(
                         }
                     )
 
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
 
                     SettingsToggleRow(
                         title = "Private Hidden Vault by Default",
@@ -286,7 +394,7 @@ fun SettingsScreen(
                         }
                     )
 
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
 
                     SettingsToggleRow(
                         title = "Export Completed to System Downloads",
@@ -297,7 +405,7 @@ fun SettingsScreen(
                         }
                     )
 
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
 
                     Row(
                         modifier = Modifier
@@ -321,7 +429,7 @@ fun SettingsScreen(
                         Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, tint = TextTertiary)
                     }
 
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
 
                     Row(
                         modifier = Modifier
@@ -356,7 +464,7 @@ fun SettingsScreen(
 
         item {
             SettingsSectionHeader("BROWSER, AD BLOCKING & PRIVACY")
-            EmbossedSurface(backgroundColor = SecondaryBackground, cornerRadius = 14.dp) {
+            EmbossedSurface(backgroundColor = SecondaryBackground, cornerRadius = 8.dp) {
                 Column {
                     SettingsNavRow(
                         icon = Icons.Outlined.Language,
@@ -365,7 +473,7 @@ fun SettingsScreen(
                         onClick = onOpenBrowserSettings,
                         testTag = "settings_browser_nav"
                     )
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
                     SettingsNavRow(
                         icon = Icons.Outlined.Shield,
                         title = "Ad Blocking & Filter Lists",
@@ -373,7 +481,7 @@ fun SettingsScreen(
                         onClick = onOpenAdBlockSettings,
                         testTag = "settings_adblock_nav"
                     )
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
                     SettingsNavRow(
                         icon = Icons.Outlined.Security,
                         title = "Website Exceptions",
@@ -387,7 +495,7 @@ fun SettingsScreen(
 
         item {
             SettingsSectionHeader("DATA & ABOUT UDM")
-            EmbossedSurface(backgroundColor = SecondaryBackground, cornerRadius = 14.dp) {
+            EmbossedSurface(backgroundColor = SecondaryBackground, cornerRadius = 8.dp) {
                 Column {
                     Row(
                         modifier = Modifier
@@ -408,7 +516,7 @@ fun SettingsScreen(
                             Text("Downloaded files remain safe on storage.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                         }
                     }
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -490,7 +598,7 @@ fun SettingsScreen(
                         }
                         showProxyDialog = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent)
                 ) {
                     Text("Save")
                 }
@@ -541,7 +649,7 @@ fun SettingsToggleRow(
             enabled = enabled,
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
+                checkedThumbColor = OnAccent,
                 checkedTrackColor = AmberPrimary,
                 uncheckedThumbColor = TextSecondary,
                 uncheckedTrackColor = EmbossedRaised

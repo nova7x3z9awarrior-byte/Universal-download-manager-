@@ -2,7 +2,6 @@ package com.example.ui.browser
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -26,7 +25,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,14 +46,14 @@ import com.example.ui.settings.SettingsSectionHeader
 import com.example.ui.settings.SettingsToggleRow
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.UdmBgMain
+import com.example.ui.theme.UdmBgSecondary
 import com.example.ui.theme.UdmSurfaceElevated
-import com.example.ui.theme.UdmSurfaceRaised
 import com.example.ui.theme.WarningOrange
 import kotlinx.coroutines.launch
 import java.text.DateFormat
@@ -102,9 +100,8 @@ fun AdBlockSettingsScreen(
                 Spacer(Modifier.height(4.dp))
                 SettingsSectionHeader("PROTECTION")
                 Surface(
-                    color = UdmSurfaceRaised,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, HairlineBorder)
+                    color = UdmBgSecondary,
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingsToggleRow(
@@ -163,9 +160,8 @@ fun AdBlockSettingsScreen(
             item {
                 SettingsSectionHeader("FILTER LISTS")
                 Surface(
-                    color = UdmSurfaceRaised,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, HairlineBorder)
+                    color = UdmBgSecondary,
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingsToggleRow(
@@ -200,17 +196,18 @@ fun AdBlockSettingsScreen(
                                 onClick = {
                                     isUpdating = true
                                     scope.launch {
-                                        val res = container.adBlockEngine.refreshFilterLists()
+                                        val res = container.adBlockEngine.refreshFilterLists(force = true)
                                         isUpdating = false
                                         res.onSuccess { ver ->
-                                            Toast.makeText(context, "Filter lists validated (v$ver).", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Filter lists updated (v$ver).", Toast.LENGTH_SHORT).show()
                                         }.onFailure { err ->
                                             Toast.makeText(context, err.message ?: "Filter update failed; using LKG.", Toast.LENGTH_SHORT).show()
                                         }
                                     }
                                 },
                                 enabled = !isUpdating,
-                                colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue, contentColor = TextPrimary),
+                                colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue, contentColor = OnAccent),
+                                shape = RoundedCornerShape(8.dp),
                                 modifier = Modifier.weight(1f)
                             ) {
                                 Icon(Icons.Outlined.Refresh, null)
@@ -218,14 +215,13 @@ fun AdBlockSettingsScreen(
                                 Text(if (isUpdating) "Updating..." else "Update Filter Lists")
                             }
 
-                            OutlinedButton(
+                            TextButton(
                                 onClick = {
                                     scope.launch {
                                         container.adBlockEngine.resetToBuiltIn()
                                         Toast.makeText(context, "Filter settings reset.", Toast.LENGTH_SHORT).show()
                                     }
-                                },
-                                border = BorderStroke(1.dp, HairlineBorder)
+                                }
                             ) {
                                 Text("Reset", color = TextPrimary)
                             }
@@ -254,9 +250,8 @@ fun AdBlockSettingsScreen(
             if (blockedLogs.isEmpty()) {
                 item {
                     Surface(
-                        color = UdmSurfaceRaised,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, HairlineBorder),
+                        color = UdmBgSecondary,
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
@@ -272,7 +267,6 @@ fun AdBlockSettingsScreen(
                     Surface(
                         color = UdmSurfaceElevated,
                         shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, HairlineBorder),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(

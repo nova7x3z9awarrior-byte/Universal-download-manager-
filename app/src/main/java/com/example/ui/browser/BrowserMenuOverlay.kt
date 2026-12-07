@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -14,7 +13,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -66,7 +64,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,14 +76,12 @@ import androidx.compose.ui.unit.dp
 import com.example.domain.model.BrowserMenuItemId
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmbossedBorder
-import com.example.ui.theme.EmbossedDivider
-import com.example.ui.theme.EmbossedHighlight
-import com.example.ui.theme.EmbossedRaised
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.MonoLabelStyle
 import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.ScrimOverlayColor
 import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -105,6 +100,7 @@ fun BrowserRightMenuDrawer(
 ) {
     var editOrderMode by remember { mutableStateOf(false) }
     val openFraction = remember { Animatable(0f) }
+    var dragFraction by remember { mutableStateOf<Float?>(null) }
     var keepComposed by remember { mutableStateOf(visible) }
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -112,16 +108,22 @@ fun BrowserRightMenuDrawer(
     LaunchedEffect(visible) {
         if (visible) {
             keepComposed = true
+            dragFraction?.let { openFraction.snapTo(it) }
+            dragFraction = null
             openFraction.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 230, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
             )
         } else {
             editOrderMode = false
-            openFraction.animateTo(
-                targetValue = 0f,
-                animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
-            )
+            dragFraction?.let { openFraction.snapTo(it) }
+            dragFraction = null
+            if (openFraction.value > 0f) {
+                openFraction.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
+                )
+            }
             keepComposed = false
         }
     }
@@ -132,21 +134,22 @@ fun BrowserRightMenuDrawer(
         onDismiss()
     }
 
+    val activeFraction = (dragFraction ?: openFraction.value).coerceIn(0f, 1f)
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // Target ~70% width on phones (e.g. ~483px on 691px reference screen), responsive constraints
-        val drawerWidth = (maxWidth * 0.70f).coerceIn(220.dp, 420.dp)
+        // ~70% width leaving ~30% browser visible on the left
+        val drawerWidth = (maxWidth * 0.70f).coerceIn(220.dp, 400.dp)
         val drawerWidthPx = with(density) { drawerWidth.toPx() }.coerceAtLeast(1f)
 
-        // Outside scrim
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.56f * openFraction.value.coerceIn(0f, 1f)))
+                .background(ScrimOverlayColor.copy(alpha = ScrimOverlayColor.alpha * activeFraction))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
@@ -154,54 +157,59 @@ fun BrowserRightMenuDrawer(
                 )
         )
 
-        // Edge-attached right-side sliding drawer (AMOLED surface, zero drop shadow)
         Surface(
-            color = SecondaryBackground,
-            shape = RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp),
-            border = BorderStroke(1.dp, EmbossedBorder),
+            color = PrimaryBackground,
+            shape = RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp),
             shadowElevation = 0.dp,
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .width(drawerWidth)
                 .fillMaxHeight()
                 .graphicsLayer {
-                    translationX = (1f - openFraction.value.coerceIn(0f, 1f)) * drawerWidthPx
+                    translationX = (1f - activeFraction) * drawerWidthPx
                 }
                 .pointerInput(drawerWidthPx) {
                     val velocityTracker = VelocityTracker()
                     detectHorizontalDragGestures(
                         onDragStart = {
                             velocityTracker.resetTracking()
+                            dragFraction = openFraction.value
                         },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             velocityTracker.addPosition(change.uptimeMillis, change.position)
-                            val next = (openFraction.value - (dragAmount / drawerWidthPx)).coerceIn(0f, 1f)
-                            scope.launch { openFraction.snapTo(next) }
+                            val base = dragFraction ?: openFraction.value
+                            dragFraction = (base - (dragAmount / drawerWidthPx)).coerceIn(0f, 1f)
                         },
                         onDragEnd = {
                             val vx = velocityTracker.calculateVelocity().x
-                            val shouldDismiss = vx > 550f || openFraction.value < 0.72f
+                            val fraction = dragFraction ?: openFraction.value
+                            val shouldDismiss = vx > 320f || fraction < 0.82f
                             scope.launch {
+                                openFraction.snapTo(fraction)
+                                dragFraction = null
                                 if (shouldDismiss) {
                                     openFraction.animateTo(
                                         0f,
-                                        tween(durationMillis = 170, easing = FastOutSlowInEasing)
+                                        tween(durationMillis = 160, easing = FastOutSlowInEasing)
                                     )
                                     onDismiss()
                                 } else {
                                     openFraction.animateTo(
                                         1f,
-                                        tween(durationMillis = 170, easing = FastOutSlowInEasing)
+                                        tween(durationMillis = 160, easing = FastOutSlowInEasing)
                                     )
                                 }
                             }
                         },
                         onDragCancel = {
+                            val fraction = dragFraction ?: openFraction.value
                             scope.launch {
+                                openFraction.snapTo(fraction)
+                                dragFraction = null
                                 openFraction.animateTo(
                                     1f,
-                                    tween(durationMillis = 170, easing = FastOutSlowInEasing)
+                                    tween(durationMillis = 160, easing = FastOutSlowInEasing)
                                 )
                             }
                         }
@@ -214,15 +222,12 @@ fun BrowserRightMenuDrawer(
                 )
                 .testTag("browser_menu_dialog")
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                // Fixed Top Header Row
+            Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(PrimaryBackground)
-                        .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+                        .background(SecondaryBackground)
+                        .padding(start = 14.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -235,7 +240,7 @@ fun BrowserRightMenuDrawer(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (editOrderMode) "Drag or use arrows" else "Swipe right to close",
+                            text = if (editOrderMode) "Drag or tap arrows" else "Swipe right to close",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary,
                             maxLines = 1,
@@ -264,15 +269,12 @@ fun BrowserRightMenuDrawer(
                     }
                 }
 
-                HorizontalDivider(color = EmbossedDivider)
+                HorizontalDivider(color = SubtleDivider)
 
-                // Vertically Scrollable Menu Items
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                        .weight(1f)
                 ) {
                     itemsIndexed(menuItems, key = { _, item -> item.name }) { idx, item ->
                         var dragDelta by remember(item.name) { mutableFloatStateOf(0f) }
@@ -286,12 +288,10 @@ fun BrowserRightMenuDrawer(
                             else -> item.defaultLabel
                         }
 
-                        Surface(
-                            color = if (idx < 2 && !editOrderMode) AmberContainer else EmbossedRaised,
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, if (idx < 2 && !editOrderMode) AmberPrimary else EmbossedHighlight),
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .background(if (idx < 2 && !editOrderMode) AmberContainer else PrimaryBackground)
                                 .pointerInput(menuItems.size) {
                                     detectDragGesturesAfterLongPress(
                                         onDragStart = { editOrderMode = true },
@@ -319,9 +319,9 @@ fun BrowserRightMenuDrawer(
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 if (editOrderMode) {
                                     Icon(Icons.Outlined.DragIndicator, null, tint = AmberPrimary, modifier = Modifier.size(18.dp))
@@ -337,7 +337,7 @@ fun BrowserRightMenuDrawer(
                                 Text(
                                     text = dynamicLabel,
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = if (idx < 2) FontWeight.Bold else FontWeight.Medium
+                                        fontWeight = if (idx < 2) FontWeight.SemiBold else FontWeight.Medium
                                     ),
                                     color = if (item == BrowserMenuItemId.CLEAR_BROWSING_DATA) ErrorRed else TextPrimary,
                                     maxLines = 2,
@@ -371,16 +371,17 @@ fun BrowserRightMenuDrawer(
                                     )
                                 }
                             }
+                            HorizontalDivider(color = SubtleDivider)
                         }
                     }
                 }
 
                 if (editOrderMode) {
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(PrimaryBackground)
+                            .background(SecondaryBackground)
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically

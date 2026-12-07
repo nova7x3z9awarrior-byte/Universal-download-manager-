@@ -6,8 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,7 +49,6 @@ import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -95,6 +92,7 @@ import com.example.data.local.entity.DownloadTaskEntity
 import com.example.data.preferences.AppSettings
 import com.example.domain.model.DownloadStatus
 import com.example.download.DownloadEngine
+import com.example.download.DownloadLiveProgress
 import com.example.download.RedownloadOptions
 import com.example.download.TaskSettingsUpdate
 import com.example.files.FilePropertiesDetail
@@ -105,14 +103,14 @@ import com.example.ui.player.isPlayableMediaFile
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CharcoalElevated
-import com.example.ui.theme.EmbossedBorder
-import com.example.ui.theme.EmbossedDivider
 import com.example.ui.theme.EmbossedRaised
 import com.example.ui.theme.EmbossedRecessed
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
 import com.example.ui.theme.PrimaryBackground
 import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -123,6 +121,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -562,9 +562,8 @@ fun DownloadsScreen(
         val activeClipUrl = detectedClipUrl
         if (activeClipUrl != null && !isSelectionMode && selectedIds.isEmpty()) {
             EmbossedSurface(
-                backgroundColor = EmbossedRaised,
-                borderColor = AmberPrimary,
-                cornerRadius = 12.dp,
+                backgroundColor = SecondaryBackground,
+                cornerRadius = 8.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -625,24 +624,20 @@ fun DownloadsScreen(
                     selected = isSelected,
                     onClick = { viewModel.selectTab(tab) },
                     label = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                    shape = RoundedCornerShape(8.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = AmberContainer,
                         selectedLabelColor = AmberPrimary,
-                        containerColor = EmbossedRaised,
+                        containerColor = SecondaryBackground,
                         labelColor = TextSecondary
                     ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = isSelected,
-                        borderColor = EmbossedBorder,
-                        selectedBorderColor = AmberPrimary.copy(alpha = 0.6f)
-                    ),
+                    border = null,
                     modifier = Modifier.testTag("downloads_tab_${tab.name.lowercase()}")
                 )
             }
         }
 
-        HorizontalDivider(color = EmbossedDivider)
+        HorizontalDivider(color = SubtleDivider)
 
         if (tasks.isEmpty()) {
             Box(
@@ -673,14 +668,15 @@ fun DownloadsScreen(
                 }
             }
         } else {
+            val liveProgressFlow = viewModel.container.downloadEngine.liveProgress
             LazyColumn(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                contentPadding = PaddingValues(vertical = 4.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 items(tasks, key = { it.id }) { task ->
                     DownloadItemCard(
                         task = task,
+                        liveProgressFlow = liveProgressFlow,
                         selected = task.id in selectedIds,
                         inSelectionMode = isSelectionMode || selectedIds.isNotEmpty(),
                         onTap = {
@@ -907,7 +903,7 @@ fun DownloadsScreen(
                             renameTarget = null
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent)
                 ) {
                     Text("Save")
                 }
@@ -1017,6 +1013,7 @@ fun DownloadsScreen(
 @Composable
 private fun DownloadItemCard(
     task: DownloadTaskEntity,
+    liveProgressFlow: StateFlow<Map<String, DownloadLiveProgress>>,
     selected: Boolean,
     inSelectionMode: Boolean,
     onTap: () -> Unit,
@@ -1037,15 +1034,6 @@ private fun DownloadItemCard(
 ) {
     var completedMenuExpanded by remember { mutableStateOf(false) }
 
-    val progressFraction = if (task.totalBytes > 0) {
-        (task.downloadedBytes.toFloat() / task.totalBytes.toFloat()).coerceIn(0f, 1f)
-    } else if (task.status == DownloadStatus.COMPLETED) 1f else 0f
-
-    val animatedProgress by animateFloatAsState(
-        targetValue = progressFraction,
-        label = "download_progress"
-    )
-
     val typeIcon = when {
         task.mimeType.startsWith("video/") -> Icons.Outlined.Movie
         task.mimeType.startsWith("audio/") -> Icons.Outlined.AudioFile
@@ -1059,28 +1047,29 @@ private fun DownloadItemCard(
         else -> TextSecondary
     }
 
-    EmbossedSurface(
-        backgroundColor = if (selected) AmberContainer else EmbossedRaised,
-        borderColor = if (selected) AmberPrimary else EmbossedBorder,
-        cornerRadius = 14.dp,
+    Column(
         modifier = Modifier
             .fillMaxWidth()
+            .background(if (selected) AmberContainer else PrimaryBackground)
             .combinedClickable(
                 onClick = onTap,
                 onLongClick = onLongPress
             )
             .testTag("download_item_${task.id}")
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(CharcoalElevated),
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(SecondaryBackground),
                     contentAlignment = Alignment.Center
                 ) {
                     if (!task.thumbnailUrl.isNullOrBlank()) {
@@ -1095,12 +1084,12 @@ private fun DownloadItemCard(
                             imageVector = typeIcon,
                             contentDescription = null,
                             tint = if (task.status == DownloadStatus.COMPLETED) SuccessGreen else AmberPrimary,
-                            modifier = Modifier.size(24.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
 
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = task.fileName,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -1109,32 +1098,9 @@ private fun DownloadItemCard(
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    val sizeLine = buildString {
-                        if (task.totalBytes > 0) {
-                            append(UrlValidator.formatBytes(task.downloadedBytes))
-                            append(" / ")
-                            append(UrlValidator.formatBytes(task.totalBytes))
-                        } else if (task.downloadedBytes > 0) {
-                            append(UrlValidator.formatBytes(task.downloadedBytes))
-                        } else {
-                            append(task.platform)
-                        }
-                        if (task.status == DownloadStatus.DOWNLOADING && task.speedBytesPerSec > 0) {
-                            append(" • ")
-                            append(UrlValidator.formatSpeed(task.speedBytesPerSec))
-                        }
-                        if (task.status == DownloadStatus.DOWNLOADING && task.etaSeconds > 0) {
-                            append(" • ETA ")
-                            append(UrlValidator.formatEta(task.etaSeconds))
-                        }
-                    }
-
-                    Text(
-                        text = sizeLine,
-                        style = MonoLabelStyle,
-                        color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    DownloadLiveSizeLine(
+                        task = task,
+                        liveProgressFlow = liveProgressFlow
                     )
                 }
 
@@ -1198,87 +1164,164 @@ private fun DownloadItemCard(
                 }
             }
 
-            if (task.status != DownloadStatus.COMPLETED) {
-                if (task.totalBytes <= 0 && (task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.PROCESSING || task.status == DownloadStatus.ANALYZING)) {
-                    LinearProgressIndicator(
-                        color = AmberPrimary,
-                        trackColor = CharcoalElevated,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                    )
-                } else {
-                    LinearProgressIndicator(
-                        progress = { animatedProgress },
-                        color = statusColor,
-                        trackColor = CharcoalElevated,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                    )
-                }
-            }
+            DownloadLiveProgressBarAndFooter(
+                task = task,
+                statusColor = statusColor,
+                liveProgressFlow = liveProgressFlow
+            )
+        }
+        HorizontalDivider(color = SubtleDivider)
+    }
+}
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.weight(1f)
+@Composable
+private fun rememberLiveProgressForTask(
+    task: DownloadTaskEntity,
+    liveProgressFlow: StateFlow<Map<String, DownloadLiveProgress>>
+): DownloadLiveProgress? {
+    val taskFlow = remember(task.id, liveProgressFlow) {
+        liveProgressFlow.map { it[task.id] }.distinctUntilChanged()
+    }
+    val live by taskFlow.collectAsStateWithLifecycle(initialValue = null)
+    return live?.takeIf {
+        task.status == DownloadStatus.DOWNLOADING ||
+            task.status == DownloadStatus.PROCESSING ||
+            task.status == DownloadStatus.ANALYZING ||
+            task.status == DownloadStatus.QUEUED
+    }
+}
+
+@Composable
+private fun DownloadLiveSizeLine(
+    task: DownloadTaskEntity,
+    liveProgressFlow: StateFlow<Map<String, DownloadLiveProgress>>
+) {
+    val live = rememberLiveProgressForTask(task, liveProgressFlow)
+    val downloaded = live?.downloadedBytes ?: task.downloadedBytes
+    val total = live?.totalBytes ?: task.totalBytes
+    val speed = live?.speedBytesPerSec ?: task.speedBytesPerSec
+    val eta = live?.etaSeconds ?: task.etaSeconds
+    val status = live?.status ?: task.status
+
+    val sizeLine = buildString {
+        if (total > 0) {
+            append(UrlValidator.formatBytes(downloaded))
+            append(" / ")
+            append(UrlValidator.formatBytes(total))
+        } else if (downloaded > 0) {
+            append(UrlValidator.formatBytes(downloaded))
+        } else {
+            append(task.platform)
+        }
+        if (status == DownloadStatus.DOWNLOADING && speed > 0) {
+            append(" • ")
+            append(UrlValidator.formatSpeed(speed))
+        }
+        if (status == DownloadStatus.DOWNLOADING && eta > 0) {
+            append(" • ETA ")
+            append(UrlValidator.formatEta(eta))
+        }
+    }
+
+    Text(
+        text = sizeLine,
+        style = MonoLabelStyle,
+        color = TextSecondary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
+    )
+}
+
+@Composable
+private fun DownloadLiveProgressBarAndFooter(
+    task: DownloadTaskEntity,
+    statusColor: Color,
+    liveProgressFlow: StateFlow<Map<String, DownloadLiveProgress>>
+) {
+    val live = rememberLiveProgressForTask(task, liveProgressFlow)
+    val downloaded = live?.downloadedBytes ?: task.downloadedBytes
+    val total = live?.totalBytes ?: task.totalBytes
+    val status = live?.status ?: task.status
+    val progressFraction = if (total > 0) {
+        (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+    } else if (status == DownloadStatus.COMPLETED) 1f else 0f
+
+    if (status != DownloadStatus.COMPLETED) {
+        if (total <= 0 && (status == DownloadStatus.DOWNLOADING || status == DownloadStatus.PROCESSING || status == DownloadStatus.ANALYZING)) {
+            LinearProgressIndicator(
+                color = AmberPrimary,
+                trackColor = SecondaryBackground,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+            )
+        } else {
+            LinearProgressIndicator(
+                progress = { progressFraction },
+                color = statusColor,
+                trackColor = SecondaryBackground,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+            )
+        }
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            if (status == DownloadStatus.COMPLETED) {
+                Icon(Icons.Outlined.CheckCircle, null, tint = SuccessGreen, modifier = Modifier.size(14.dp))
+            } else if (status == DownloadStatus.FAILED || status == DownloadStatus.EXPIRED) {
+                Icon(Icons.Outlined.ErrorOutline, null, tint = ErrorRed, modifier = Modifier.size(14.dp))
+            }
+            val isScheduledFuture = task.scheduledAt != null && task.scheduledAt > System.currentTimeMillis() && status == DownloadStatus.QUEUED
+            Text(
+                text = when {
+                    (status == DownloadStatus.FAILED || status == DownloadStatus.EXPIRED) && !task.errorMessage.isNullOrBlank() ->
+                        task.errorMessage
+                    isScheduledFuture -> "Scheduled • ${task.platform}"
+                    else -> "${status.name.lowercase().replaceFirstChar { it.uppercase() }} • ${task.platform}"
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = statusColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (isScheduledFuture) {
+                Icon(Icons.Outlined.Schedule, "Scheduled", tint = AmberPrimary, modifier = Modifier.size(13.dp))
+            }
+            if (task.isHiddenVault) {
+                Icon(Icons.Outlined.Lock, "Saved in Vault", tint = AmberPrimary, modifier = Modifier.size(13.dp))
+            }
+            if (!task.md5Checksum.isNullOrBlank()) {
+                Surface(
+                    color = EmbossedRecessed,
+                    shape = RoundedCornerShape(4.dp)
                 ) {
-                    if (task.status == DownloadStatus.COMPLETED) {
-                        Icon(Icons.Outlined.CheckCircle, null, tint = SuccessGreen, modifier = Modifier.size(14.dp))
-                    } else if (task.status == DownloadStatus.FAILED || task.status == DownloadStatus.EXPIRED) {
-                        Icon(Icons.Outlined.ErrorOutline, null, tint = ErrorRed, modifier = Modifier.size(14.dp))
-                    }
-                    val isScheduledFuture = task.scheduledAt != null && task.scheduledAt > System.currentTimeMillis() && task.status == DownloadStatus.QUEUED
                     Text(
-                        text = when {
-                            (task.status == DownloadStatus.FAILED || task.status == DownloadStatus.EXPIRED) && !task.errorMessage.isNullOrBlank() ->
-                                task.errorMessage
-                            isScheduledFuture -> "Scheduled • ${task.platform}"
-                            else -> "${task.status.name.lowercase().replaceFirstChar { it.uppercase() }} • ${task.platform}"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = statusColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (isScheduledFuture) {
-                        Icon(Icons.Outlined.Schedule, "Scheduled", tint = AmberPrimary, modifier = Modifier.size(13.dp))
-                    }
-                    if (task.isHiddenVault) {
-                        Icon(Icons.Outlined.Lock, "Saved in Vault", tint = AmberPrimary, modifier = Modifier.size(13.dp))
-                    }
-                    if (!task.md5Checksum.isNullOrBlank()) {
-                        Surface(
-                            color = EmbossedRecessed,
-                            shape = RoundedCornerShape(4.dp),
-                            border = BorderStroke(1.dp, EmbossedBorder)
-                        ) {
-                            Text(
-                                text = "MD5",
-                                style = MonoLabelStyle,
-                                color = TextSecondary,
-                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (task.totalBytes > 0 && task.status != DownloadStatus.COMPLETED) {
-                    Text(
-                        text = "${(progressFraction * 100).toInt()}%",
+                        text = "MD5",
                         style = MonoLabelStyle,
-                        color = TextSecondary
+                        color = TextSecondary,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp)
                     )
                 }
             }
+        }
+
+        if (total > 0 && status != DownloadStatus.COMPLETED) {
+            Text(
+                text = "${(progressFraction * 100).toInt()}%",
+                style = MonoLabelStyle,
+                color = TextSecondary
+            )
         }
     }
 }

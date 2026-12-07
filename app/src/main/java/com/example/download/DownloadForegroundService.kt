@@ -73,13 +73,30 @@ class DownloadForegroundService : Service() {
         if (observerJob == null) {
             observerJob = serviceScope.launch {
                 val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-                engine.observeTasks().collectLatest { tasks ->
+                kotlinx.coroutines.flow.combine(
+                    engine.observeTasks(),
+                    engine.liveProgress
+                ) { tasks, liveMap ->
+                    tasks to liveMap
+                }.collectLatest { (tasks, liveMap) ->
                     val now = System.currentTimeMillis()
                     val active = tasks.filter {
                         it.status == DownloadStatus.DOWNLOADING ||
                             (it.status == DownloadStatus.QUEUED && (it.scheduledAt == null || it.scheduledAt <= now)) ||
                             it.status == DownloadStatus.ANALYZING ||
                             it.status == DownloadStatus.PROCESSING
+                    }.map { task ->
+                        val live = liveMap[task.id]
+                        if (live != null) {
+                            task.copy(
+                                downloadedBytes = live.downloadedBytes,
+                                totalBytes = if (live.totalBytes > 0) live.totalBytes else task.totalBytes,
+                                speedBytesPerSec = live.speedBytesPerSec,
+                                etaSeconds = live.etaSeconds
+                            )
+                        } else {
+                            task
+                        }
                     }
                     if (active.isEmpty()) {
                         stopForeground(STOP_FOREGROUND_REMOVE)

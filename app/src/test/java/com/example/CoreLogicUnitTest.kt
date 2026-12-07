@@ -298,6 +298,120 @@ class CoreLogicUnitTest {
         assertEquals("https://cdn.example.com/dash/v_init.mp4", parsedDash.representations.first().initSegmentUrl)
         assertEquals(listOf("https://cdn.example.com/dash/v_seg_1.m4s", "https://cdn.example.com/dash/v_seg_2.m4s"), parsedDash.representations.first().segmentUrls)
     }
+
+    @Test
+    fun browserMediaDetector_sortsSizeDescendingLargestFirstAndUnknownLast() {
+        val small = com.example.domain.model.DetectedBrowserMedia(
+            id = "small",
+            url = "https://cdn.example.com/small.mp4",
+            pageUrl = "https://example.com",
+            pageTitle = "Small",
+            fileName = "small.mp4",
+            mimeType = "video/mp4",
+            kind = com.example.domain.model.MediaFormatKind.VIDEO_WITH_AUDIO,
+            contentLengthBytes = 500_000L
+        )
+        val unknown = com.example.domain.model.DetectedBrowserMedia(
+            id = "unknown",
+            url = "https://cdn.example.com/stream.m3u8",
+            pageUrl = "https://example.com",
+            pageTitle = "Unknown",
+            fileName = "stream.m3u8",
+            mimeType = "application/vnd.apple.mpegurl",
+            kind = com.example.domain.model.MediaFormatKind.VIDEO_WITH_AUDIO,
+            contentLengthBytes = null
+        )
+        val large = com.example.domain.model.DetectedBrowserMedia(
+            id = "large",
+            url = "https://cdn.example.com/large.mp4",
+            pageUrl = "https://example.com",
+            pageTitle = "Large",
+            fileName = "large.mp4",
+            mimeType = "video/mp4",
+            kind = com.example.domain.model.MediaFormatKind.VIDEO_WITH_AUDIO,
+            contentLengthBytes = 25_000_000L
+        )
+
+        val sortedDesc = com.example.browser.BrowserMediaDetector.sortMediaList(
+            listOf(small, unknown, large),
+            com.example.domain.model.MediaSortMode.SIZE_DESC
+        )
+        assertEquals(listOf("large", "small", "unknown"), sortedDesc.map { it.id })
+
+        val sortedAsc = com.example.browser.BrowserMediaDetector.sortMediaList(
+            listOf(large, unknown, small),
+            com.example.domain.model.MediaSortMode.SIZE_ASC
+        )
+        assertEquals(listOf("small", "large", "unknown"), sortedAsc.map { it.id })
+    }
+
+    @Test
+    fun browserMediaDetector_classifiesMediaSegmentsAndAdUrlsAccurately() {
+        assertTrue(com.example.browser.BrowserMediaDetector.isStreamSegmentChunk("https://cdn.example.com/hls/seg_00012.ts"))
+        assertTrue(com.example.browser.BrowserMediaDetector.isStreamSegmentChunk("https://cdn.example.com/dash/video_1.m4s?token=x"))
+        assertFalse(com.example.browser.BrowserMediaDetector.isStreamSegmentChunk("https://cdn.example.com/movies/full_movie.ts"))
+
+        assertTrue(com.example.browser.BrowserMediaDetector.isLikelyAdMediaUrl("https://doubleclick.net/video/preroll.mp4", "https://example.com/watch"))
+        assertTrue(com.example.browser.BrowserMediaDetector.isLikelyAdMediaUrl("https://other.cdn/preroll/promo.mp4", "https://example.com/watch"))
+        assertFalse(com.example.browser.BrowserMediaDetector.isLikelyAdMediaUrl("https://video-cdn.example.net/stream/720p.mp4", "https://example.com/watch"))
+
+        assertFalse(
+            com.example.browser.BrowserMediaDetector.isVerifiedDownloadableMime(
+                finalMime = "text/html",
+                targetLowerUrl = "https://example.com/player",
+                kind = com.example.domain.model.MediaFormatKind.VIDEO_WITH_AUDIO,
+                isHls = false,
+                isDash = false
+            )
+        )
+        assertFalse(
+            com.example.browser.BrowserMediaDetector.isVerifiedDownloadableMime(
+                finalMime = "application/javascript",
+                targetLowerUrl = "https://example.com/app",
+                kind = com.example.domain.model.MediaFormatKind.OTHER,
+                isHls = false,
+                isDash = false
+            )
+        )
+        assertTrue(
+            com.example.browser.BrowserMediaDetector.isVerifiedDownloadableMime(
+                finalMime = "video/mp4",
+                targetLowerUrl = "https://cdn.example.com/watch?id=99",
+                kind = com.example.domain.model.MediaFormatKind.VIDEO_WITH_AUDIO,
+                isHls = false,
+                isDash = false
+            )
+        )
+    }
+
+    @Test
+    fun appThemeAndSettings_defaultToLightBlueAndBuildDistinctPalettes() {
+        val defaults = com.example.data.preferences.AppSettings()
+        assertEquals(com.example.domain.model.ThemeMode.LIGHT, defaults.themeMode)
+        assertEquals(com.example.domain.model.AccentColorOption.BLUE, defaults.accentColor)
+        assertEquals(com.example.domain.model.BackButtonBehavior.PREVIOUS_TAB_THEN_EXIT, defaults.backButtonBehavior)
+
+        val lightBlue = com.example.ui.theme.buildUdmColors(
+            isDark = false,
+            accentOption = com.example.domain.model.AccentColorOption.BLUE
+        )
+        assertFalse(lightBlue.isDark)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFFFFFFFF), lightBlue.bgMain)
+        assertEquals(androidx.compose.ui.graphics.Color.White, lightBlue.onAccent)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF2196F3), lightBlue.accent)
+
+        val darkEmerald = com.example.ui.theme.buildUdmColors(
+            isDark = true,
+            accentOption = com.example.domain.model.AccentColorOption.EMERALD
+        )
+        assertTrue(darkEmerald.isDark)
+        assertEquals(androidx.compose.ui.graphics.Color(0xFF000000), darkEmerald.bgMain)
+        assertEquals(androidx.compose.ui.graphics.Color.White, darkEmerald.onAccent)
+        assertEquals(
+            androidx.compose.ui.graphics.Color(com.example.domain.model.AccentColorOption.EMERALD.primaryHex),
+            darkEmerald.accent
+        )
+    }
 }
 
 

@@ -1,0 +1,1109 @@
+Complete UDM Improvement, Performance Optimisation, Browser Fixes & 1DM-Inspired UI Redesign
+
+Repository: https://github.com/nova7x3z9awarrior-byte/Universal-download-manager-
+
+1. Overall Objective
+
+Perform a complete, professional improvement of the existing Universal Download Manager Android application.
+
+The objective is to transform the application into a fast, smooth, reliable, lightweight and modern download manager with a browser and download experience inspired by 1DM (1DM: Browser & Video Download).
+
+This is not just a visual redesign. You must investigate and fix the underlying architectural, performance, browser, media detection, navigation, memory management, download management and UI problems.
+
+You have permission to redesign the UI substantially, including layouts, typography, icons, spacing, colours, menus, dialogs and screen arrangements.
+
+However, follow these non-negotiable requirements:
+
+- Preserve all existing functionality unless a specific change is explicitly requested.
+- Keep the existing bottom navigation/footer in its current position.
+- Keep Browser and Downloads in their existing bottom navigation positions.
+- Do not move the footer to the top, drawer or another location.
+- Existing screen positions and navigation structure should remain recognisable, although their visual presentation can be redesigned.
+- Do not introduce unnecessary features.
+- Do not replace working systems without a technical reason.
+- Prioritise performance, stability and usability over decorative effects.
+
+The final result should feel like a professionally developed, polished download manager inspired by 1DM, not a collection of boxed Material-style components.
+
+---
+
+2. Critical UI Redesign — 1DM-Inspired Interface
+
+Redesign the application's visual interface using 1DM as the primary design reference.
+
+Study the general visual language of 1DM and apply a similar design philosophy while maintaining the application's own identity.
+
+Visual design requirements
+
+The UI must be:
+
+- Clean.
+- Minimal.
+- Flat.
+- Lightweight.
+- Modern.
+- Consistent.
+- Easy to navigate.
+- Optimised for smaller screens and low-end devices.
+
+Remove the boxed appearance
+
+The current interface must not look like a collection of cards placed inside additional cards.
+
+Avoid:
+
+- Unnecessary rectangular boxes.
+- Unnecessary rounded cards.
+- Glassmorphism.
+- Frosted-glass effects.
+- Milky or translucent surfaces.
+- Embossed components.
+- Decorative borders.
+- Outlined cards.
+- Coloured strokes around components.
+- Excessive shadows.
+- Excessive gradients.
+- Decorative background shapes.
+- Large floating panels.
+- Unnecessary visual containers.
+
+Use a simple, flat design similar to 1DM.
+
+Elements should sit naturally on the screen without unnecessary borders or containers.
+
+Edges and outlines
+
+Do not apply decorative strokes around UI elements.
+
+Avoid visible outlines around:
+
+- Download items.
+- Browser controls.
+- Menus.
+- Buttons.
+- Navigation elements.
+- Dialogs.
+- Settings rows.
+- Other interface components.
+
+Use subtle surface separation, spacing, typography and background contrast instead of borders.
+
+Colours and themes
+
+Implement a proper theme system:
+
+1. Light theme as the default.
+2. Dark theme with a genuinely dark background.
+3. User-selectable accent colour.
+4. Consistent colours throughout every screen.
+5. Proper text contrast and readability.
+
+The theme must apply consistently to:
+
+- Browser.
+- Downloads.
+- Home.
+- Settings.
+- Menus.
+- Dialogs.
+- Download popups.
+- Tabs.
+- Drawer.
+- Browser controls.
+- All other screens.
+
+Do not create separate, inconsistent colour systems for individual screens.
+
+Layout preservation
+
+You may redesign the visual arrangement of individual components, but preserve the established navigation hierarchy and important screen positions.
+
+Most importantly, the bottom footer/navigation must remain exactly in its existing position.
+
+Do not redesign the app in a way that moves or replaces the existing bottom navigation.
+
+Browser and Downloads must remain accessible in their current footer positions.
+
+---
+
+3. Critical Browser Tab and Back Button Behaviour
+
+This is a high-priority functional issue and must be fixed properly.
+
+Current problem
+
+When multiple browser tabs are open and I switch from one tab to another, pressing the Android system Back button can exit the entire application instead of navigating to the previous browser tab.
+
+This behaviour is incorrect.
+
+Required behaviour
+
+Implement proper browser tab navigation and back-button handling.
+
+Example:
+
+1. Open Tab A.
+2. Open Tab B.
+3. Open Tab C.
+4. Switch between these tabs.
+5. Press the Android system Back button.
+
+The application must navigate to the appropriate previous browser tab rather than immediately exiting.
+
+When the user is on a browser tab, follow this priority:
+
+1. If the active WebView has browser history, navigate backwards within that WebView.
+2. If the active WebView cannot go backwards and another browser tab exists, close the active tab and activate the previous tab.
+3. If the active tab is the last remaining tab, do not unexpectedly close the entire application. Navigate to the appropriate browser home/start page or empty browser state.
+4. Only allow the application to exit when the user is genuinely leaving the application and no browser navigation or tab action should take precedence.
+
+Tab history and switching behaviour
+
+Maintain a proper tab navigation history.
+
+The application should remember the order in which tabs were visited.
+
+Example:
+
+- Open A.
+- Open B.
+- Open C.
+- Switch to A.
+- Press Back.
+
+The application should return to the previously visited tab according to the tab activation history, rather than blindly selecting a tab based only on its list position.
+
+When a tab is closed:
+
+- Remove it from the tab list.
+- Activate the most recently visited valid remaining tab.
+- Restore its existing WebView state wherever possible.
+- Preserve its URL, navigation history, cookies and relevant page state.
+- Avoid unnecessary page reloads.
+
+When the active tab is closed manually through the tab interface, apply the same previous-tab selection behaviour.
+
+Back-button settings
+
+Add a dedicated setting under Browser Settings or Navigation Settings.
+
+Suggested setting:
+
+Back Button Behaviour
+
+Options:
+
+- Navigate Back → Previous Tab → Exit.
+- Navigate Back → Previous Tab → Browser Home.
+- Navigate Back → Ask Before Exit.
+
+The first option should be the default.
+
+The user should be able to change this behaviour.
+
+Also ensure that:
+
+- Android system Back works.
+- Browser toolbar Back works.
+- Closing a tab works.
+- Switching tabs works.
+- Predictive Back compatibility is maintained where supported.
+- Back handling does not conflict with Compose navigation or WebView history.
+
+Do not implement several competing BackHandlers that intercept the same event unpredictably. Centralise the navigation decision in a single, well-defined browser navigation controller or equivalent architecture.
+
+Add tests for all important tab and Back-button scenarios.
+
+---
+
+4. Browser Performance — Fix Unnecessary Recompositions
+
+A significant performance issue was identified in the browser architecture.
+
+Existing problem
+
+BrowserScreen observes the browser tabs state.
+
+BrowserViewModel.updateTab() rebuilds the tabs list using a map operation.
+
+The WebChromeClient.onProgressChanged() callback updates tab progress through this function.
+
+This can cause frequent updates to the complete tabs list while a webpage is loading.
+
+As a result, larger parts of the Compose browser interface may recompose unnecessarily.
+
+Required improvements
+
+- Separate frequently changing page progress from relatively stable tab metadata.
+- Avoid rebuilding the entire tabs list for every progress update.
+- Keep progress updates scoped to the progress indicator that needs them.
+- Avoid triggering unrelated browser UI recompositions.
+- Use lifecycle-aware state collection.
+- Use stable state ownership.
+- Keep state updates local to the components that need them.
+- Avoid collecting high-frequency state in large parent composables.
+- Use derivedStateOf where it genuinely reduces expensive recalculation.
+- Use stable keys in LazyColumn and other lazy layouts.
+
+The browser toolbar, tab drawer, page content and other components should not continuously recompose because a progress indicator changes.
+
+---
+
+5. Download Performance — Optimise Database Updates
+
+Another significant issue was identified in DownloadEngine and Room database operations.
+
+Existing problem
+
+Normal download progress is written to Room approximately every 400 milliseconds.
+
+Segmented download progress is reported approximately every 450 milliseconds.
+
+These frequent database writes can invalidate Room queries repeatedly.
+
+The Downloads screen observes the complete download task list, which can trigger unnecessary list processing and Compose updates.
+
+This becomes particularly expensive when multiple downloads are running.
+
+Required improvements
+
+Redesign download progress updates to reduce unnecessary database activity.
+
+Implement:
+
+- Lightweight in-memory progress state.
+- Separate frequently changing progress from relatively stable download metadata.
+- Throttled database persistence.
+- Targeted updates for individual download items.
+- Avoid unnecessary full-list invalidations.
+- Avoid repeatedly sorting unchanged items.
+- Avoid repeatedly recalculating unrelated download information.
+
+Do not sacrifice progress accuracy.
+
+The UI must continue displaying:
+
+- Download percentage.
+- Downloaded size.
+- Total size.
+- Download speed.
+- Remaining time.
+- Current download state.
+
+Progress should feel smooth and responsive without continuously forcing expensive database operations.
+
+Use sensible persistence intervals and ensure the latest progress is saved when a download pauses, completes, fails or the application is stopped.
+
+Do not introduce data-loss risks.
+
+---
+
+6. WebView Memory Management
+
+The application currently retains separate WebView instances for browser tabs inside BrowserViewModel.
+
+Keeping every WebView alive can consume considerable RAM.
+
+This is particularly problematic on devices with limited memory.
+
+Required improvements
+
+Implement intelligent WebView lifecycle and memory management.
+
+Requirements:
+
+- The active tab should remain fully functional.
+- Inactive tabs should use appropriate resource-saving behaviour.
+- Pause or suspend unnecessary background activity where safe.
+- Avoid unnecessary JavaScript execution in inactive tabs.
+- Preserve cookies and browsing sessions.
+- Preserve navigation history.
+- Restore tab state without unnecessary full reloads.
+- Avoid retaining unlimited inactive WebView instances.
+- Apply a sensible memory-aware retention policy.
+- Respond appropriately to Android memory pressure.
+- Release resources when tabs are permanently closed.
+
+Do not simply destroy every inactive WebView.
+
+That would damage tab usability and force unnecessary reloads.
+
+The goal is a balanced implementation that preserves user experience while controlling memory consumption.
+
+Test tab switching, restoration, back navigation and memory pressure.
+
+---
+
+7. Drawer Gesture Performance
+
+A performance issue was identified in BrowserTabsDrawer.
+
+The current drag implementation launches a coroutine and calls Animatable.snapTo() during repeated drag updates.
+
+This can generate unnecessary coroutine work during continuous touch movement.
+
+Required improvements
+
+- Simplify the gesture handling architecture.
+- Avoid launching a new coroutine for every pointer movement.
+- Update gesture position efficiently.
+- Use appropriate pointer-input handling.
+- Animate only when the gesture finishes.
+- Keep opening and closing responsive.
+- Maintain natural swipe behaviour.
+- Prevent vertical scrolling from being intercepted unnecessarily.
+
+Gesture distance
+
+The current drawer requires an unnecessarily long swipe.
+
+Reduce the swipe distance needed to open and close it.
+
+The drawer should open and close using short, natural horizontal gestures.
+
+Do not require users to drag across most of the screen.
+
+Preserve tap-based opening and closing.
+
+---
+
+8. Media Detection — Fix False Positives and Improve Accuracy
+
+Media detection currently has important accuracy problems.
+
+Existing findings
+
+BrowserMediaDetector has a DOM scanning path that accepts HTTP/HTTPS URLs from video and audio elements even when their media extension or MIME type is unknown.
+
+In some paths, unknown formats are assigned default extensions such as MP4 or MP3.
+
+This can cause normal webpage resources or invalid URLs to appear as downloadable media.
+
+Additionally, the detector can sometimes identify website advertisements instead of the actual video.
+
+It can also incorrectly classify legitimate media as advertisements.
+
+Required improvements
+
+Redesign media classification using multiple reliable signals.
+
+Consider:
+
+- URL extension.
+- MIME type.
+- HTTP response headers.
+- Resource type.
+- Content-Disposition.
+- Actual response content type.
+- Media element information.
+- HLS manifests.
+- DASH manifests.
+- Playlist information.
+- Resource metadata.
+- File size where available.
+
+Do not assume every URL inside a video or audio element represents a valid downloadable media file.
+
+Do not automatically assign MP4 or MP3 to unknown resources.
+
+Unknown media should be classified as unknown until sufficient evidence is available.
+
+Advertisement filtering
+
+Improve ad filtering without damaging legitimate media detection.
+
+Requirements:
+
+- Avoid treating all unknown domains as advertisements.
+- Avoid blocking legitimate video streams.
+- Distinguish advertising resources from actual media.
+- Improve domain and URL classification.
+- Avoid excessive false positives.
+- Avoid excessive false negatives.
+- Preserve the ability to detect embedded videos.
+- Ensure that video advertisements do not unnecessarily replace the main downloadable video in the detected list.
+
+Create a proper classification pipeline with clear confidence levels.
+
+When classification is uncertain, prefer cautious handling instead of automatically blocking a potentially legitimate video.
+
+Detection performance
+
+The current detector also performs resource probes and may parse HLS/DASH information.
+
+Improve this process:
+
+- Debounce DOM scanning.
+- Avoid scanning unchanged elements repeatedly.
+- Deduplicate requests.
+- Limit concurrent network probes.
+- Cancel obsolete probes when appropriate.
+- Prioritise likely media resources.
+- Avoid unnecessary manifest parsing.
+- Do not block browser rendering or playback.
+- Ensure network and parsing work runs away from the main thread.
+
+Test the detector with:
+
+- Direct MP4 links.
+- Direct MP3 links.
+- HLS streams.
+- DASH streams.
+- Embedded videos.
+- Unknown MIME types.
+- Normal images and scripts.
+- Advertising resources.
+- Websites with multiple video resources.
+- Websites with legitimate media hosted on third-party domains.
+
+---
+
+9. Download Detection Sorting — Largest File First
+
+The detected media list currently supports descending size sorting, but the default sort mode is MediaSortMode.DEFAULT.
+
+This preserves detector insertion order.
+
+Required change
+
+Make the default sorting mode:
+
+Size — Largest to Smallest
+
+The largest video should appear first.
+
+The detected media list must automatically sort by file size in descending order when opened.
+
+Also preserve the available sorting controls.
+
+Requirements:
+
+- Largest to smallest.
+- Smallest to largest.
+- Default or original order if the existing feature supports it.
+- Correct handling of unknown file sizes.
+- Stable sorting when two items have equal sizes.
+
+Do not remove existing sorting functionality.
+
+---
+
+10. Detected Media Download Popup
+
+When a user taps a detected media item, show a properly designed download popup.
+
+The popup must display the correct information for the selected media.
+
+Include available information such as:
+
+- File name.
+- File type.
+- File size.
+- Media URL or source information where appropriate.
+- Available quality or resolution.
+- Download destination.
+- Other existing download options.
+
+The popup must correspond to the exact selected media item.
+
+Do not accidentally show information from another detected resource.
+
+Keep the popup visually simple and consistent with the new flat 1DM-inspired design.
+
+Avoid unnecessary boxes, borders and decorative outlines.
+
+Preserve existing download options and functionality.
+
+---
+
+11. Browser Ad Blocking and Redirect Handling
+
+Ad blocking findings
+
+The current AdBlockEngine contains a relatively small set of hardcoded domains.
+
+Automatic filter-list updates are disabled by default.
+
+The Update Filter Lists setting currently calls refreshFilterLists() without providing a remote list URL, meaning it can reload built-in rules rather than retrieve a comprehensive updated filter list.
+
+Required improvements
+
+Implement a more reliable ad-blocking architecture.
+
+Requirements:
+
+- Improve filter coverage.
+- Support reliable filter-list updates.
+- Make the update action actually retrieve and process the configured lists.
+- Handle network errors gracefully.
+- Avoid downloading filter lists repeatedly.
+- Cache successfully downloaded rules.
+- Provide a reasonable offline fallback using the last successful rules.
+- Allow users to enable or disable ad blocking.
+- Avoid blocking legitimate website resources.
+- Keep resource filtering efficient.
+
+Do not add advertising SDKs or introduce new in-app advertisements.
+
+The application should not display intrusive advertising popups.
+
+Important media exception
+
+Review the existing logic that allows many video resources through the ad blocker.
+
+The goal is to avoid breaking legitimate video playback while still filtering obvious advertising resources.
+
+Ad blocking and media detection must work together instead of conflicting with one another.
+
+Redirect confirmation
+
+Implement proper cross-domain navigation confirmation inspired by 1DM.
+
+When a website attempts a suspicious or unexpected cross-domain navigation, show a simple confirmation sheet:
+
+- Continue.
+- Cancel.
+
+However, do not show this confirmation for every ordinary redirect.
+
+Distinguish between:
+
+- User-initiated navigation.
+- Normal HTTP redirects.
+- JavaScript navigation.
+- Popups and new-window requests.
+- Unexpected cross-domain navigation.
+- Known legitimate authentication or payment flows.
+
+Use an appropriate combination of navigation origin, user gesture, redirect information and destination-domain changes.
+
+Avoid false warnings.
+
+Do not break normal browsing.
+
+---
+
+12. Browser Engine
+
+The application currently uses Android's native WebView with AndroidX WebKit.
+
+Keep native WebView as the default engine.
+
+Do not replace it with GeckoView or another large browser engine simply for the sake of changing engines.
+
+A different engine should only be considered if a specific, demonstrated requirement cannot be achieved with the existing implementation.
+
+Prioritise:
+
+- Low memory consumption.
+- Small APK size.
+- Fast startup.
+- Reliable webpage compatibility.
+- Smooth browsing.
+- Proper JavaScript behaviour.
+- Media detection compatibility.
+- Stable tab management.
+
+Use supported AndroidX WebKit capabilities where they genuinely improve functionality.
+
+---
+
+13. Scrolling, Animations and Low-End Device Optimisation
+
+The app currently experiences noticeable lag, especially during scrolling and interface transitions.
+
+The optimisation target includes low-end Android phones, not just flagship devices.
+
+The reference test environment includes an Android 14 device with 6 GB RAM.
+
+Do not optimise only for this particular device. Maintain compatibility with the project's supported Android versions and a broad range of hardware.
+
+Required optimisation
+
+Investigate:
+
+- Main-thread workload.
+- Compose recomposition frequency.
+- StateFlow emissions.
+- Room database invalidation.
+- WebView rendering.
+- Image loading.
+- Lazy-list performance.
+- Download progress animations.
+- Gesture handling.
+- Memory allocation.
+- Garbage collection.
+- Background tasks.
+- Network resource probing.
+
+Scrolling
+
+Make all important scrolling areas smooth:
+
+- Browser tabs drawer.
+- Downloads list.
+- Browser-related lists.
+- Home screen.
+- Settings.
+- Detected media list.
+- Other scrollable screens.
+
+Use LazyColumn or LazyRow where lists can become large.
+
+Avoid unnecessary nested scrolling and expensive layout structures.
+
+Use stable item keys.
+
+Avoid doing expensive filtering, sorting or calculations on every recomposition.
+
+Animations
+
+Keep useful animations, but make them lightweight.
+
+Remove unnecessary animations from frequently updating elements.
+
+Avoid:
+
+- Large-scale transitions.
+- Excessive spring animations.
+- Continuous decorative animation.
+- Blur effects.
+- Expensive shadows.
+- Large animated surfaces.
+- Animations that cause multiple screens to update together.
+
+Animations should feel quick and natural.
+
+Where appropriate, reduce animation complexity on lower-performance devices.
+
+Do not simply disable all animations. The objective is smooth and efficient interaction.
+
+Memory and startup
+
+Optimise:
+
+- Cold launch.
+- Warm launch.
+- Browser opening.
+- Tab switching.
+- Downloads screen opening.
+- Download list scrolling.
+- Settings navigation.
+- Background memory use.
+
+Avoid unnecessary object creation and repeated expensive work.
+
+Do not load large resources until they are needed.
+
+Do not introduce heavyweight libraries without a clear technical requirement.
+
+---
+
+14. Downloads Screen and Download Item UI
+
+Redesign the Downloads screen using the same flat visual language as 1DM.
+
+Maintain all existing download functionality.
+
+The interface should present download information clearly without excessive card containers.
+
+Ensure:
+
+- Download progress is easy to understand.
+- File names are readable.
+- Download speed is visible.
+- File size is visible.
+- Status is clear.
+- Pause and resume controls work.
+- Download cancellation works.
+- Completed files remain accessible.
+- Failed downloads can be retried.
+- Multiple downloads remain manageable.
+
+Use efficient list rendering and avoid unnecessary animations on every item.
+
+Preserve all existing download actions and menu options.
+
+Do not remove existing features merely to simplify the UI.
+
+---
+
+15. Browser Tabs UI
+
+Redesign the tab interface to match the overall 1DM-inspired design.
+
+The tab drawer should be simple, lightweight and easy to use.
+
+Requirements:
+
+- Clear active-tab indication.
+- Easy tab switching.
+- Easy tab closing.
+- New-tab action.
+- Correct tab count.
+- Proper tab restoration.
+- Natural swipe gestures.
+- Smooth opening and closing.
+- No excessive boxed appearance.
+
+Maintain tab state when switching between tabs.
+
+Avoid unnecessary WebView reloads.
+
+Ensure that closing the active tab selects the most recently visited valid tab.
+
+The tab interface must work correctly with the new Android Back-button behaviour described in Section 3.
+
+---
+
+16. Settings Redesign
+
+Redesign Settings to match the new visual system.
+
+Settings should be organised into clear, simple sections.
+
+Retain all existing settings and their functionality.
+
+Provide appropriate controls for:
+
+- Light and dark themes.
+- Accent colour.
+- Browser behaviour.
+- Back-button behaviour.
+- Ad blocking.
+- Filter-list updates.
+- Download behaviour.
+- Media detection.
+- Storage and download location.
+- Other existing application preferences.
+
+Do not add settings that have no actual implementation.
+
+Every visible setting must work.
+
+Persist user preferences correctly.
+
+---
+
+17. Technical Architecture and Code Quality
+
+Do not perform an uncontrolled full-project rewrite.
+
+First inspect the existing architecture and understand how the current components interact.
+
+Then implement improvements in small, logical and testable stages.
+
+State management
+
+- Separate high-frequency state from stable state.
+- Avoid unnecessary global StateFlow updates.
+- Use lifecycle-aware collection.
+- Keep state ownership clear.
+- Avoid recomputing entire lists for individual item changes.
+- Avoid triggering unrelated screen recompositions.
+
+Coroutines
+
+- Avoid launching excessive coroutines during touch movement.
+- Cancel obsolete background work.
+- Use structured concurrency.
+- Avoid unnecessary repeated network requests.
+- Avoid blocking the main thread.
+
+Database
+
+- Minimise unnecessary Room writes.
+- Preserve data integrity.
+- Maintain accurate download state.
+- Ensure progress is saved reliably.
+
+WebView
+
+- Manage WebView lifecycle correctly.
+- Avoid memory leaks.
+- Release WebViews when appropriate.
+- Preserve tab state.
+- Keep active browser interactions responsive.
+
+Dependencies
+
+Do not add large dependencies unnecessarily.
+
+Do not replace existing libraries without a demonstrated benefit.
+
+Keep APK size and runtime overhead under control.
+
+---
+
+18. Testing Requirements
+
+Do not consider the work complete merely because the project compiles.
+
+Add or update automated tests for the following areas.
+
+Browser navigation
+
+- Back within WebView history.
+- Back to previous browser tab.
+- Back after switching between tabs.
+- Closing active tab.
+- Closing inactive tab.
+- Closing the final tab.
+- Restoring a previously inactive tab.
+- Browser exit behaviour.
+- Configurable Back-button settings.
+
+Media detection
+
+- MP4 detection.
+- MP3 detection.
+- HLS detection.
+- DASH detection.
+- Unknown MIME handling.
+- False-positive prevention.
+- Ad filtering.
+- Legitimate video protection.
+- Largest-first sorting.
+
+Downloads
+
+- Progress updates.
+- Progress persistence.
+- Pause and resume.
+- Completion.
+- Failure and retry.
+- Multiple concurrent downloads.
+- Database update behaviour.
+
+UI and performance
+
+- Tab drawer interaction.
+- Tab switching.
+- Navigation transitions.
+- Large download list scrolling.
+- Settings navigation.
+- Theme switching.
+- Accent colour persistence.
+
+Add tests for any new logic introduced during implementation.
+
+---
+
+19. Runtime Performance Profiling
+
+Before making major performance changes, establish a baseline.
+
+Use Android Macrobenchmark and Perfetto where the project and environment support them.
+
+Measure:
+
+1. Cold app launch.
+2. Warm app launch.
+3. Browser opening.
+4. Browser-to-Downloads navigation.
+5. Switching between multiple tabs.
+6. Opening and closing the tabs drawer.
+7. Scrolling through a large download list.
+8. Scrolling through Settings.
+9. Loading media-heavy websites.
+10. Running multiple downloads simultaneously.
+11. Memory usage with several open tabs.
+12. Behaviour under memory pressure.
+
+Compare results after optimisation.
+
+Target consistent 60 FPS on devices capable of it, with no avoidable main-thread blocking or excessive frame drops.
+
+Treat this as a performance target, not a result to claim without measurement.
+
+If physical-device profiling is unavailable, clearly report which tests were performed and which still require real-device verification.
+
+---
+
+20. Implementation Order
+
+Follow this implementation order to minimise regressions.
+
+Phase 1 — Inspect and establish baseline
+
+- Inspect the entire existing project.
+- Review navigation architecture.
+- Review BackHandler implementation.
+- Review browser tab management.
+- Review WebView lifecycle.
+- Review Compose state collection.
+- Review DownloadEngine.
+- Review Room queries and updates.
+- Review media detector.
+- Review AdBlockEngine.
+- Review UI components and theme.
+- Run existing tests and build.
+- Record existing errors and baseline performance measurements where possible.
+
+Do not skip this phase.
+
+Phase 2 — Fix browser navigation
+
+Implement the correct Android Back-button behaviour and tab activation history.
+
+Add the configurable Back-button setting.
+
+Test all tab navigation cases before moving forward.
+
+Phase 3 — Fix major performance bottlenecks
+
+Prioritise:
+
+1. Broad browser recompositions.
+2. Frequent download database updates.
+3. WebView memory management.
+4. Drawer gesture coroutine overhead.
+5. Media scanning and network probe workload.
+6. Unnecessary animations and list recomputation.
+
+Phase 4 — Improve media detection and ad blocking
+
+Fix false positives, improve media classification, implement reliable largest-first sorting and improve filter-list updates.
+
+Ensure legitimate media playback continues to work.
+
+Phase 5 — Complete UI redesign
+
+Apply the new 1DM-inspired flat visual system throughout the application.
+
+Preserve the bottom footer position and Browser/Downloads navigation positions.
+
+Do not leave some screens using the old boxed design.
+
+Phase 6 — Testing and regression checks
+
+Run unit tests, lint checks, Gradle build and relevant integration tests.
+
+Test browser navigation, download operations, media detection, themes and tab restoration.
+
+Phase 7 — Final build
+
+Verify the GitHub Actions workflow.
+
+Resolve any Gradle, SDK, Kotlin, dependency, manifest, signing or workflow issues that prevent a successful build.
+
+Use the repository's existing build configuration wherever possible.
+
+Do not claim that an APK was built successfully unless the actual build workflow or build command confirms success.
+
+---
+
+21. GitHub Actions and Build Requirements
+
+Inspect the existing GitHub Actions workflow before changing it.
+
+Preserve a working build pipeline.
+
+Check:
+
+- Gradle wrapper.
+- Android Gradle Plugin compatibility.
+- Kotlin compatibility.
+- JDK version.
+- Android SDK configuration.
+- Dependency resolution.
+- Unit tests.
+- Lint.
+- APK generation.
+- APK artifact upload.
+- Signing configuration if required.
+
+Use maintained GitHub Actions versions and avoid deprecated workflow configurations.
+
+Do not change working SDK or Gradle versions unnecessarily.
+
+After implementation:
+
+1. Run tests.
+2. Run lint.
+3. Build the debug APK.
+4. Inspect the GitHub Actions result.
+5. Fix genuine build failures.
+6. Verify the generated APK artifact.
+
+Clearly report any tests that could not be performed.
+
+---
+
+22. Strict Restrictions
+
+These rules are mandatory.
+
+- Do not remove existing features without explicit justification.
+- Do not move the bottom navigation/footer.
+- Do not move Browser or Downloads to different footer positions.
+- Do not replace native WebView without a strong technical reason.
+- Do not introduce unnecessary libraries.
+- Do not make the APK unnecessarily large.
+- Do not add unnecessary visual effects.
+- Do not use glassmorphism.
+- Do not use boxed or outlined UI styling.
+- Do not add decorative strokes around interface elements.
+- Do not break download functionality.
+- Do not break video playback.
+- Do not break cookies or browser sessions.
+- Do not break existing tab restoration.
+- Do not make media detection more aggressive at the cost of false positives.
+- Do not sacrifice data integrity to reduce database writes.
+- Do not sacrifice tab usability to reduce RAM.
+- Do not claim performance improvements without measurements.
+- Do not claim tests or builds succeeded unless they actually did.
+
+---
+
+23. Final Acceptance Criteria
+
+The project will be considered successfully improved only when the following conditions are satisfied:
+
+1. The UI has a clean, flat, modern 1DM-inspired appearance.
+2. Unnecessary boxes, outlines, strokes, glass effects and decorative shadows are removed.
+3. The bottom footer remains in its original position.
+4. Browser and Downloads remain in their original footer positions.
+5. Android Back navigates browser history first.
+6. When browser history is unavailable, Back activates the previous visited tab and closes the current tab according to the configured behaviour.
+7. The last tab does not unexpectedly exit the application.
+8. Back-button behaviour is configurable in Settings.
+9. Switching tabs does not unnecessarily reload pages.
+10. Browser progress updates do not cause broad unnecessary recompositions.
+11. Download progress does not trigger excessive database writes and full-list invalidations.
+12. Multiple browser tabs are managed efficiently in memory.
+13. Drawer gestures work with short, natural swipes.
+14. Media detection produces fewer false positives.
+15. Legitimate media is not incorrectly blocked as advertising.
+16. The largest detected video appears first by default.
+17. Detected media popups show the correct item information.
+18. Ad-block filter-list updates actually work.
+19. Redirect confirmation appears only when appropriate.
+20. Browser and download scrolling are significantly smoother.
+21. The app remains responsive on lower-end Android devices.
+22. Existing download, browser and storage functionality remains intact.
+23. Light theme, dark theme and accent-colour settings work consistently.
+24. Automated tests pass.
+25. GitHub Actions produces a successful build and the expected APK artifact.
+
+Final instruction
+
+Work carefully and professionally.
+
+First understand the existing implementation. Then fix the underlying functional and performance problems. Finally, complete the UI redesign.
+
+Do not focus only on making the app look like 1DM. The internal implementation must also be efficient, stable and reliable.
+
+The final application should combine:
+
+- The clean, flat and practical design philosophy of 1DM.
+- Reliable browser tab management.
+- Correct Android Back-button behaviour.
+- Accurate media detection.
+- Effective ad blocking.
+- Smooth downloads and progress updates.
+- Efficient WebView memory management.
+- Excellent scrolling and interaction performance.
+- Low-end device compatibility.
+
+The priority is a genuinely smooth, stable and lightweight application — not just a visually attractive interface.

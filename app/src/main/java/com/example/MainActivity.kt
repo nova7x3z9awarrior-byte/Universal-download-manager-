@@ -51,19 +51,22 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -72,6 +75,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.preferences.AppSettings
 import com.example.domain.model.DownloadStatus
 import com.example.ui.browser.AdBlockSettingsScreen
 import com.example.ui.browser.BrowserScreen
@@ -85,10 +89,11 @@ import com.example.ui.files.FilesViewModel
 import com.example.ui.settings.SettingsScreen
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmbossedDivider
 import com.example.ui.theme.EmbossedRaised
+import com.example.ui.theme.OnAccent
 import com.example.ui.theme.PrimaryBackground
 import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.UdmTheme
@@ -124,7 +129,13 @@ class MainActivity : ComponentActivity() {
         val container = (application as UniversalDownloaderApp).container
 
         setContent {
-            UdmTheme {
+            val settings by container.preferencesRepository.settings.collectAsStateWithLifecycle(
+                initialValue = AppSettings()
+            )
+            UdmTheme(
+                themeMode = settings.themeMode,
+                accentColor = settings.accentColor
+            ) {
                 RequestNotificationPermissionIfNeeded()
                 UdmRoot(
                     container = container,
@@ -226,7 +237,19 @@ private fun UdmRoot(
 
     var showExitAppDialog by remember { mutableStateOf(false) }
 
-    BackHandler(enabled = showTopLevelNav && !showExitAppDialog && navController.previousBackStackEntry == null) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, browserViewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && browserViewModel.settings.value.rememberTabsOnExit) {
+                browserViewModel.saveTabSessionNow()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val isOnBrowser = currentDestination?.hasRoute(BrowserRoute::class) == true
+    BackHandler(enabled = showTopLevelNav && !isOnBrowser && !showExitAppDialog && navController.previousBackStackEntry == null) {
         showExitAppDialog = true
     }
 
@@ -259,7 +282,7 @@ private fun UdmRoot(
                         showExitAppDialog = false
                         (context as? Activity)?.finish()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent),
                     modifier = Modifier.testTag("confirm_exit_udm_button")
                 ) {
                     Text("EXIT", fontWeight = FontWeight.Bold)
@@ -286,7 +309,7 @@ private fun UdmRoot(
             bottomBar = {
                 if (showTopLevelNav && !useRail) {
                     Column {
-                        HorizontalDivider(color = EmbossedDivider)
+                        HorizontalDivider(color = SubtleDivider)
                         NavigationBar(
                             containerColor = SecondaryBackground,
                             tonalElevation = 0.dp,
@@ -302,7 +325,7 @@ private fun UdmRoot(
                                         if (dest.route == DownloadsRoute && activeDownloadCount > 0) {
                                             BadgedBox(
                                                 badge = {
-                                                    Badge(containerColor = AmberPrimary, contentColor = Color.Black) {
+                                                    Badge(containerColor = AmberPrimary, contentColor = OnAccent) {
                                                         Text(activeDownloadCount.toString())
                                                     }
                                                 }

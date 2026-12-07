@@ -6,7 +6,6 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -14,13 +13,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -81,7 +77,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -102,13 +97,12 @@ import com.example.ui.player.isPlayableMediaFile
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CharcoalElevated
-import com.example.ui.theme.EmbossedBorder
-import com.example.ui.theme.EmbossedDivider
-import com.example.ui.theme.EmbossedRaised
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
 import com.example.ui.theme.PrimaryBackground
 import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -490,12 +484,12 @@ fun FilesScreen(
                     }
                 },
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = EmbossedRaised,
-                    unfocusedContainerColor = EmbossedRaised,
+                    focusedContainerColor = SecondaryBackground,
+                    unfocusedContainerColor = SecondaryBackground,
                     focusedBorderColor = AmberPrimary,
-                    unfocusedBorderColor = EmbossedBorder
+                    unfocusedBorderColor = SubtleDivider
                 ),
-                shape = RoundedCornerShape(12.dp),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 6.dp)
@@ -513,23 +507,19 @@ fun FilesScreen(
                     selected = isSelected,
                     onClick = { viewModel.selectCategory(cat) },
                     label = { Text(cat.label, style = MaterialTheme.typography.labelMedium) },
+                    shape = RoundedCornerShape(8.dp),
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = AmberContainer,
                         selectedLabelColor = AmberPrimary,
-                        containerColor = EmbossedRaised,
+                        containerColor = SecondaryBackground,
                         labelColor = TextSecondary
                     ),
-                    border = FilterChipDefaults.filterChipBorder(
-                        enabled = true,
-                        selected = isSelected,
-                        borderColor = EmbossedBorder,
-                        selectedBorderColor = AmberPrimary.copy(alpha = 0.5f)
-                    )
+                    border = null
                 )
             }
         }
 
-        HorizontalDivider(color = EmbossedDivider)
+        HorizontalDivider(color = SubtleDivider)
 
         if (files.isEmpty()) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -641,7 +631,7 @@ fun FilesScreen(
                             showNewFolderDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent)
                 ) {
                     Text("Create")
                 }
@@ -719,9 +709,8 @@ private fun FileListRow(
     var menuOpen by remember { mutableStateOf(false) }
 
     EmbossedSurface(
-        backgroundColor = if (selected) AmberContainer else EmbossedRaised,
-        borderColor = if (selected) AmberPrimary else EmbossedBorder,
-        cornerRadius = 12.dp,
+        backgroundColor = if (selected) AmberContainer else SecondaryBackground,
+        cornerRadius = 8.dp,
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onTap, onLongClick = onLongPress)
@@ -762,8 +751,7 @@ private fun FileListRow(
                     if (item.isHiddenVault) {
                         Surface(
                             color = AmberContainer,
-                            shape = RoundedCornerShape(4.dp),
-                            border = BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.5f))
+                            shape = RoundedCornerShape(4.dp)
                         ) {
                             Text(
                                 text = "VAULT",
@@ -827,9 +815,8 @@ private fun FileGridCard(
     onLongPress: () -> Unit
 ) {
     EmbossedSurface(
-        backgroundColor = if (selected) AmberContainer else EmbossedRaised,
-        borderColor = if (selected) AmberPrimary else EmbossedBorder,
-        cornerRadius = 12.dp,
+        backgroundColor = if (selected) AmberContainer else SecondaryBackground,
+        cornerRadius = 8.dp,
         modifier = Modifier
             .fillMaxWidth()
             .combinedClickable(onClick = onTap, onLongClick = onLongPress)

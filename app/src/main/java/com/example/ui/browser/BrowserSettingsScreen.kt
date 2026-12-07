@@ -2,7 +2,6 @@ package com.example.ui.browser
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,21 +40,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.AppContainer
 import com.example.data.preferences.AppSettings
+import com.example.domain.model.BackButtonBehavior
 import com.example.domain.model.ScriptBlockingMode
 import com.example.domain.model.SearchEngine
 import com.example.ui.settings.SettingsSectionHeader
 import com.example.ui.settings.SettingsToggleRow
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.AmoledBlack
 import com.example.ui.theme.CharcoalElevated
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.GraphiteSurface
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.SecondaryBackground
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -82,7 +83,7 @@ fun BrowserSettingsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
+            .background(PrimaryBackground)
     ) {
         Row(
             modifier = Modifier
@@ -100,7 +101,8 @@ fun BrowserSettingsScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = 20.dp)
+                .testTag("browser_settings_list"),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // GENERAL
@@ -108,9 +110,8 @@ fun BrowserSettingsScreen(
                 Spacer(Modifier.height(4.dp))
                 SettingsSectionHeader("GENERAL")
                 Surface(
-                    color = GraphiteSurface,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, HairlineBorder)
+                    color = SecondaryBackground,
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Row(
@@ -178,6 +179,33 @@ fun BrowserSettingsScreen(
                                 scope.launch { container.preferencesRepository.update { it.copy(rememberTabsOnExit = v) } }
                             }
                         )
+                        HorizontalDivider(color = SubtleDivider)
+                        Text("Back Button Behavior", style = MaterialTheme.typography.titleSmall, color = TextPrimary)
+                        BackButtonBehavior.entries.forEach { behavior ->
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        scope.launch {
+                                            container.preferencesRepository.update { it.copy(backButtonBehavior = behavior) }
+                                        }
+                                    }
+                                    .padding(vertical = 4.dp)
+                                    .testTag("back_behavior_${behavior.name.lowercase()}"),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                RadioButton(
+                                    selected = settings.backButtonBehavior == behavior,
+                                    onClick = null,
+                                    colors = RadioButtonDefaults.colors(selectedColor = AmberPrimary)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Column {
+                                    Text(behavior.label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+                                    Text(behavior.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -186,9 +214,8 @@ fun BrowserSettingsScreen(
             item {
                 SettingsSectionHeader("AD BLOCKING")
                 Surface(
-                    color = GraphiteSurface,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, HairlineBorder)
+                    color = SecondaryBackground,
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingsToggleRow(
@@ -263,9 +290,8 @@ fun BrowserSettingsScreen(
             item {
                 SettingsSectionHeader("SCRIPT CONTROL")
                 Surface(
-                    color = GraphiteSurface,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, HairlineBorder)
+                    color = SecondaryBackground,
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingsToggleRow(
@@ -374,9 +400,8 @@ fun BrowserSettingsScreen(
             item {
                 SettingsSectionHeader("VIDEO DETECTION")
                 Surface(
-                    color = GraphiteSurface,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, HairlineBorder)
+                    color = SecondaryBackground,
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingsToggleRow(
@@ -433,9 +458,8 @@ fun BrowserSettingsScreen(
             item {
                 SettingsSectionHeader("PRIVACY")
                 Surface(
-                    color = GraphiteSurface,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, HairlineBorder)
+                    color = SecondaryBackground,
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         SettingsToggleRow(
@@ -534,7 +558,7 @@ fun BrowserSettingsScreen(
                             showHomepageDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = AmoledBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent)
                 ) { Text("Save") }
             },
             dismissButton = {

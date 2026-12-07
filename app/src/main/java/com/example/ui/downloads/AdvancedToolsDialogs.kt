@@ -6,7 +6,6 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -25,7 +24,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FileOpen
-import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
@@ -39,12 +37,10 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,7 +49,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -67,16 +62,17 @@ import com.example.domain.model.MediaFormatOption
 import com.example.download.DownloadEngine
 import com.example.download.EnqueueDownloadRequest
 import com.example.ui.components.EmbossedSurface
+import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.EmbossedBorder
-import com.example.ui.theme.EmbossedDivider
 import com.example.ui.theme.EmbossedRaised
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
 import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
 import com.example.util.UrlValidator
 import kotlinx.coroutines.launch
 
@@ -180,11 +176,12 @@ fun WebsiteGrabberDialog(
                         }
                     },
                     enabled = !isScanning && targetUrl.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black),
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent),
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     if (isScanning) {
-                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = Color.Black, strokeWidth = 2.dp)
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), color = OnAccent, strokeWidth = 2.dp)
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(if (isScanning) "Scanning page..." else "Scan Website Resources", fontWeight = FontWeight.Bold)
@@ -200,10 +197,12 @@ fun WebsiteGrabberDialog(
                                 selected = filterKind == k,
                                 onClick = { filterKind = k },
                                 label = { Text(label, style = MaterialTheme.typography.labelSmall) },
+                                shape = RoundedCornerShape(8.dp),
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = AmberPrimary,
-                                    selectedLabelColor = Color.Black
-                                )
+                                    selectedLabelColor = OnAccent
+                                ),
+                                border = null
                             )
                         }
                     }
@@ -223,9 +222,8 @@ fun WebsiteGrabberDialog(
                     items(filtered, key = { it.id }) { opt ->
                         val checked = opt.id in selectedIds
                         Surface(
-                            color = SecondaryBackground,
+                            color = if (checked) AmberContainer else SecondaryBackground,
                             shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, if (checked) AmberPrimary else EmbossedBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -242,7 +240,7 @@ fun WebsiteGrabberDialog(
                                     onCheckedChange = { c ->
                                         selectedIds = if (c) selectedIds + opt.id else selectedIds - opt.id
                                     },
-                                    colors = CheckboxDefaults.colors(checkedColor = AmberPrimary, checkmarkColor = Color.Black)
+                                    colors = CheckboxDefaults.colors(checkedColor = AmberPrimary, checkmarkColor = OnAccent)
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(opt.label, style = MaterialTheme.typography.bodySmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -254,7 +252,7 @@ fun WebsiteGrabberDialog(
                 }
 
                 if (filtered.isNotEmpty()) {
-                    HorizontalDivider(color = EmbossedDivider)
+                    HorizontalDivider(color = SubtleDivider)
                     val chosen = filtered.filter { it.id in selectedIds }
                     Button(
                         onClick = {
@@ -276,7 +274,8 @@ fun WebsiteGrabberDialog(
                             }
                         },
                         enabled = chosen.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black),
+                        colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Outlined.Download, null, modifier = Modifier.size(18.dp))
@@ -384,7 +383,7 @@ fun BatchDownloadDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedButton(
+                    Button(
                         onClick = {
                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                             val clip = cm?.primaryClip?.getItemAt(0)?.text?.toString().orEmpty()
@@ -395,16 +394,18 @@ fun BatchDownloadDialog(
                                 Toast.makeText(context, "No HTTP/HTTPS links in clipboard.", Toast.LENGTH_SHORT).show()
                             }
                         },
-                        border = BorderStroke(1.dp, EmbossedBorder),
+                        colors = ButtonDefaults.buttonColors(containerColor = SecondaryBackground, contentColor = TextPrimary),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Outlined.ContentPaste, null, tint = TextPrimary, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
                         Text("Paste Links", color = TextPrimary, style = MaterialTheme.typography.labelMedium)
                     }
-                    OutlinedButton(
+                    Button(
                         onClick = { importTxtLauncher.launch(arrayOf("text/plain", "*/*")) },
-                        border = BorderStroke(1.dp, EmbossedBorder),
+                        colors = ButtonDefaults.buttonColors(containerColor = SecondaryBackground, contentColor = TextPrimary),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(Icons.Outlined.FileOpen, null, tint = TextPrimary, modifier = Modifier.size(16.dp))
@@ -444,7 +445,7 @@ fun BatchDownloadDialog(
                     Checkbox(
                         checked = useAuth,
                         onCheckedChange = { useAuth = it },
-                        colors = CheckboxDefaults.colors(checkedColor = AmberPrimary, checkmarkColor = Color.Black)
+                        colors = CheckboxDefaults.colors(checkedColor = AmberPrimary, checkmarkColor = OnAccent)
                     )
                     Text("HTTP Basic Authentication", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
@@ -478,12 +479,12 @@ fun BatchDownloadDialog(
                     Checkbox(
                         checked = saveToVault,
                         onCheckedChange = { saveToVault = it },
-                        colors = CheckboxDefaults.colors(checkedColor = AmberPrimary, checkmarkColor = Color.Black)
+                        colors = CheckboxDefaults.colors(checkedColor = AmberPrimary, checkmarkColor = OnAccent)
                     )
                     Text("Save into private UDM Vault folder", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                 }
 
-                HorizontalDivider(color = EmbossedDivider)
+                HorizontalDivider(color = SubtleDivider)
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -520,7 +521,8 @@ fun BatchDownloadDialog(
                             }
                         },
                         enabled = expandedUrls.isNotEmpty(),
-                        colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black),
+                        colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier.testTag("batch_start_button")
                     ) {
                         Text("Start Batch", fontWeight = FontWeight.Bold)

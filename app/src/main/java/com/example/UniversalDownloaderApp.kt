@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.content.Context
 import com.example.browser.AdBlockEngine
 import com.example.data.local.AppDatabase
@@ -13,6 +14,7 @@ import com.example.platform.PlatformRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
@@ -61,6 +63,7 @@ class AppContainer(context: Context) {
 
     val activeBrowserRefreshTaskId = MutableStateFlow<String?>(null)
     val pendingOpenFolderRequest = MutableStateFlow<Pair<String, Boolean>?>(null)
+    val memoryTrimEvents = MutableSharedFlow<Int>(extraBufferCapacity = 4)
 }
 
 class UniversalDownloaderApp : Application() {
@@ -75,6 +78,21 @@ class UniversalDownloaderApp : Application() {
         appScope.launch {
             container.adBlockEngine.initialize()
             container.downloadEngine.recoverInterruptedDownloads()
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::container.isInitialized) {
+            container.memoryTrimEvents.tryEmit(level)
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (::container.isInitialized) {
+            container.memoryTrimEvents.tryEmit(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
         }
     }
 }

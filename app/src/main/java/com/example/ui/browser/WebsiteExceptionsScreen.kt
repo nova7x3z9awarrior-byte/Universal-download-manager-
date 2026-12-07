@@ -1,16 +1,13 @@
 package com.example.ui.browser
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -42,12 +39,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.local.entity.WebsiteExceptionEntity
 import com.example.ui.settings.SettingsToggleRow
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.AmoledBlack
 import com.example.ui.theme.CharcoalElevated
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.GraphiteSurface
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
+import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.SecondaryBackground
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -66,7 +63,7 @@ fun WebsiteExceptionsScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(AmoledBlack)
+            .background(PrimaryBackground)
     ) {
         Row(
             modifier = Modifier
@@ -107,9 +104,8 @@ fun WebsiteExceptionsScreen(
             ) {
                 items(exceptions, key = { it.domain }) { ex ->
                     Surface(
-                        color = GraphiteSurface,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, HairlineBorder)
+                        color = SecondaryBackground,
+                        shape = RoundedCornerShape(8.dp)
                     ) {
                         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             Row(
@@ -190,7 +186,7 @@ fun WebsiteExceptionsScreen(
                             showAddDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = AmoledBlack)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent)
                 ) { Text("Add") }
             },
             dismissButton = {

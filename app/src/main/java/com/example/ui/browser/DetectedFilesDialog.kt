@@ -5,16 +5,16 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -28,14 +28,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FilterList
-import androidx.compose.material.icons.outlined.InsertDriveFile
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Link
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -53,6 +56,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,7 +69,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
@@ -76,6 +81,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.browser.BrowserMediaDetector
 import com.example.domain.model.DetectedBrowserMedia
 import com.example.domain.model.DetectedMediaState
 import com.example.domain.model.MediaDetectionFilter
@@ -84,13 +90,18 @@ import com.example.domain.model.MediaSortMode
 import com.example.ui.player.UdmMediaPlayerDialog
 import com.example.ui.theme.DialogWarningOrange
 import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.ElectricBlueContainer
 import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
+import com.example.ui.theme.ScrimOverlayColor
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextDisabled
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.UdmSurfaceElevated
 import com.example.ui.theme.UdmSurfaceRaised
+import com.example.ui.theme.UdmSurfaceRecessed
 import com.example.util.UrlValidator
 
 @Composable
@@ -98,7 +109,7 @@ fun DetectedFilesDialog(
     mediaList: List<DetectedBrowserMedia>,
     detectionState: DetectedMediaState,
     defaultConvertTsToMp4Aac: Boolean,
-    onDownloadItem: (DetectedBrowserMedia, Boolean) -> Unit,
+    onDownloadItem: (DetectedBrowserMedia, Boolean, Boolean) -> Unit,
     onDownloadSelected: (List<DetectedBrowserMedia>, Boolean) -> Unit,
     onRemoveItem: (String) -> Unit,
     onClearAll: () -> Unit,
@@ -107,7 +118,7 @@ fun DetectedFilesDialog(
 ) {
     val context = LocalContext.current
     var activeFilter by remember { mutableStateOf(MediaDetectionFilter.ALL) }
-    var sortMode by remember { mutableStateOf(MediaSortMode.DEFAULT) }
+    var sortMode by remember { mutableStateOf(MediaSortMode.SIZE_DESC) }
     var convertTsToMp4Aac by remember(defaultConvertTsToMp4Aac) {
         mutableStateOf(defaultConvertTsToMp4Aac)
     }
@@ -115,8 +126,9 @@ fun DetectedFilesDialog(
     var selectedIds by remember { mutableStateOf(setOf<String>()) }
     var showFilterMenu by remember { mutableStateOf(false) }
     var showSortMenu by remember { mutableStateOf(false) }
-    var previewMedia by remember { mutableStateOf<Pair<DetectedBrowserMedia, Boolean>?>(null) } // item to isStreamMode
+    var previewMedia by remember { mutableStateOf<Pair<DetectedBrowserMedia, Boolean>?>(null) }
     var inspectUrlMedia by remember { mutableStateOf<DetectedBrowserMedia?>(null) }
+    var downloadConfirmMedia by remember { mutableStateOf<DetectedBrowserMedia?>(null) }
 
     val filteredAndSorted = remember(mediaList, activeFilter, sortMode) {
         val filtered = mediaList.filter { item ->
@@ -128,15 +140,7 @@ fun DetectedFilesDialog(
                 MediaDetectionFilter.OTHER -> item.kind == MediaFormatKind.OTHER || item.kind == MediaFormatKind.DOCUMENT || item.kind == MediaFormatKind.ARCHIVE
             }
         }
-        when (sortMode) {
-            MediaSortMode.DEFAULT -> filtered
-            MediaSortMode.FILENAME -> filtered.sortedBy { it.fileName.lowercase() }
-            MediaSortMode.TYPE -> filtered.sortedBy { it.sourceTypeLabel }
-            MediaSortMode.SIZE -> filtered.sortedByDescending { it.contentLengthBytes ?: -1L }
-            MediaSortMode.RESOLUTION -> filtered.sortedByDescending {
-                UrlValidator.extractHeightFromResolution(it.resolution)
-            }
-        }
+        BrowserMediaDetector.sortMediaList(filtered, sortMode)
     }
 
     val allSelected = filteredAndSorted.isNotEmpty() && filteredAndSorted.all { it.id in selectedIds }
@@ -148,7 +152,7 @@ fun DetectedFilesDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
+                .background(ScrimOverlayColor)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 8.dp, vertical = 14.dp),
@@ -158,7 +162,7 @@ fun DetectedFilesDialog(
                 color = UdmSurfaceRaised,
                 contentColor = TextPrimary,
                 shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, HairlineBorder),
+                shadowElevation = 0.dp,
                 modifier = Modifier
                     .fillMaxWidth(0.95f)
                     .widthIn(max = 560.dp)
@@ -173,7 +177,6 @@ fun DetectedFilesDialog(
                             .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Title + Filter funnel icon
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -222,7 +225,6 @@ fun DetectedFilesDialog(
                             }
                         }
 
-                        // Subheader + RESET (+ batch Download button when items checked)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -251,7 +253,7 @@ fun DetectedFilesDialog(
                                         },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = ElectricBlue,
-                                            contentColor = Color.White
+                                            contentColor = OnAccent
                                         ),
                                         shape = RoundedCornerShape(6.dp),
                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
@@ -265,14 +267,14 @@ fun DetectedFilesDialog(
                                 Button(
                                     onClick = {
                                         activeFilter = MediaDetectionFilter.ALL
-                                        sortMode = MediaSortMode.DEFAULT
+                                        sortMode = MediaSortMode.SIZE_DESC
                                         selectedIds = emptySet()
                                         multiSelectMode = false
                                         onRescanDom()
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = ElectricBlue,
-                                        contentColor = Color.White
+                                        contentColor = OnAccent
                                     ),
                                     shape = RoundedCornerShape(6.dp),
                                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
@@ -286,7 +288,6 @@ fun DetectedFilesDialog(
                             }
                         }
 
-                        // Convert TS checkbox + subtitle sync note
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
@@ -299,7 +300,7 @@ fun DetectedFilesDialog(
                                 colors = CheckboxDefaults.colors(
                                     checkedColor = ElectricBlue,
                                     uncheckedColor = TextSecondary,
-                                    checkmarkColor = Color.White
+                                    checkmarkColor = OnAccent
                                 ),
                                 modifier = Modifier.testTag("convert_ts_checkbox")
                             )
@@ -311,7 +312,6 @@ fun DetectedFilesDialog(
                             )
                         }
 
-                        // Select files to download + Select all
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -333,7 +333,7 @@ fun DetectedFilesDialog(
                                     colors = CheckboxDefaults.colors(
                                         checkedColor = ElectricBlue,
                                         uncheckedColor = TextSecondary,
-                                        checkmarkColor = Color.White
+                                        checkmarkColor = OnAccent
                                     )
                                 )
                                 Text(
@@ -370,7 +370,7 @@ fun DetectedFilesDialog(
                                         checkedColor = ElectricBlue,
                                         uncheckedColor = TextSecondary,
                                         disabledUncheckedColor = TextDisabled,
-                                        checkmarkColor = Color.White
+                                        checkmarkColor = OnAccent
                                     )
                                 )
                                 Text(
@@ -381,7 +381,6 @@ fun DetectedFilesDialog(
                             }
                         }
 
-                        // Orange warning note
                         Text(
                             text = buildAnnotatedString {
                                 append("Note: Always preview link using the ")
@@ -396,9 +395,8 @@ fun DetectedFilesDialog(
                         )
                     }
 
-                    HorizontalDivider(color = HairlineBorder)
+                    HorizontalDivider(color = SubtleDivider)
 
-                    // 2. Scrollable Detected Media List
                     if (filteredAndSorted.isEmpty()) {
                         Box(
                             modifier = Modifier
@@ -423,6 +421,7 @@ fun DetectedFilesDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
+                                .testTag("detected_media_list")
                         ) {
                             items(filteredAndSorted, key = { it.id }) { item ->
                                 var selectedVariantIdx by remember(item.id, item.variants.size) {
@@ -454,8 +453,9 @@ fun DetectedFilesDialog(
                                     },
                                     onStream = { previewMedia = effectiveItem to true },
                                     onPreview = { previewMedia = effectiveItem to false },
-                                    onDownload = {
-                                        onDownloadItem(effectiveItem, convertTsToMp4Aac)
+                                    onOpenDownloadPopup = { downloadConfirmMedia = effectiveItem },
+                                    onDownloadDirect = {
+                                        onDownloadItem(effectiveItem, convertTsToMp4Aac, false)
                                         onClose()
                                     },
                                     onRemove = {
@@ -475,14 +475,14 @@ fun DetectedFilesDialog(
                                     },
                                     onShowLink = { inspectUrlMedia = effectiveItem }
                                 )
-                                HorizontalDivider(color = HairlineBorder)
+                                HorizontalDivider(color = SubtleDivider)
                             }
                         }
                     }
 
-                    HorizontalDivider(color = HairlineBorder)
+                    HorizontalDivider(color = SubtleDivider)
 
-                    // 3. Fixed Footer Action Bar: CLEAR ALL | SORT | CLOSE
+                    // Fixed Footer Action Bar: CLEAR ALL | SORT | CLOSE
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -512,9 +512,11 @@ fun DetectedFilesDialog(
                                     modifier = Modifier.testTag("detected_sort_button")
                                 ) {
                                     Text(
-                                        text = if (sortMode == MediaSortMode.DEFAULT) "SORT" else "SORT: ${sortMode.label.uppercase()}",
+                                        text = "SORT: ${sortMode.label.uppercase()}",
                                         color = ElectricBlue,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 DropdownMenu(
@@ -553,6 +555,23 @@ fun DetectedFilesDialog(
                     }
                 }
             }
+
+            // Detected Media Item Download Popup (strictly bound to the tapped item)
+            downloadConfirmMedia?.let { selectedItem ->
+                DetectedMediaDownloadPopup(
+                    item = selectedItem,
+                    initialConvertTs = convertTsToMp4Aac,
+                    onPreview = { configured ->
+                        previewMedia = configured to true
+                    },
+                    onConfirmDownload = { configuredItem, convertTs, saveToVault ->
+                        downloadConfirmMedia = null
+                        onDownloadItem(configuredItem, convertTs, saveToVault)
+                        onClose()
+                    },
+                    onDismiss = { downloadConfirmMedia = null }
+                )
+            }
         }
     }
 
@@ -568,8 +587,8 @@ fun DetectedFilesDialog(
             isStreamMode = isStreamMode,
             onDownload = if (item.isDownloadAvailable) {
                 {
-                    onDownloadItem(item, convertTsToMp4Aac)
-                    onClose()
+                    previewMedia = null
+                    downloadConfirmMedia = item
                 }
             } else null,
             onDismiss = { previewMedia = null }
@@ -609,6 +628,282 @@ fun DetectedFilesDialog(
 }
 
 @Composable
+private fun DetectedMediaDownloadPopup(
+    item: DetectedBrowserMedia,
+    initialConvertTs: Boolean,
+    onPreview: (DetectedBrowserMedia) -> Unit,
+    onConfirmDownload: (DetectedBrowserMedia, Boolean, Boolean) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var editedFileName by remember(item.id, item.url) { mutableStateOf(item.fileName) }
+    var convertTs by remember(item.id, initialConvertTs) { mutableStateOf(initialConvertTs) }
+    var saveToVault by remember(item.id) { mutableStateOf(false) }
+    var selectedVariantIdx by remember(item.id) {
+        val matchIdx = item.variants.indexOfFirst { it.url == item.url }
+        mutableIntStateOf(if (matchIdx >= 0) matchIdx else 0)
+    }
+
+    val chosenVariant = item.variants.getOrNull(selectedVariantIdx)
+    val effectiveUrl = chosenVariant?.url ?: item.url
+    val effectiveResolution = chosenVariant?.resolution ?: item.resolution
+    val effectiveMime = chosenVariant?.mimeType ?: item.mimeType
+    val effectiveAudioTrack = chosenVariant?.audioTrackUrl ?: item.audioTrackUrl
+
+    val configuredItem = item.copy(
+        fileName = editedFileName.trim().ifBlank { item.fileName },
+        url = effectiveUrl,
+        resolution = effectiveResolution,
+        mimeType = effectiveMime,
+        audioTrackUrl = effectiveAudioTrack
+    )
+
+    BackHandler { onDismiss() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(ScrimOverlayColor)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onDismiss
+            )
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            color = UdmSurfaceRaised,
+            shape = RoundedCornerShape(10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 480.dp)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {}
+                )
+                .testTag("detected_media_download_popup")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Download Media",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                    Surface(
+                        color = ElectricBlueContainer,
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            text = item.sourceTypeLabel,
+                            style = MonoLabelStyle.copy(fontWeight = FontWeight.Bold),
+                            color = ElectricBlue,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = SubtleDivider)
+
+                OutlinedTextField(
+                    value = editedFileName,
+                    onValueChange = { editedFileName = it },
+                    label = { Text("File name") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ElectricBlue,
+                        unfocusedBorderColor = HairlineBorder,
+                        focusedLabelColor = ElectricBlue,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("detected_download_filename_input")
+                )
+
+                // Exact item metadata summary
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(UdmSurfaceRecessed)
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val sizeText = item.contentLengthBytes?.let { UrlValidator.formatBytes(it) } ?: "Unknown size"
+                    val resText = effectiveResolution ?: "Auto"
+                    val durText = item.durationMs?.takeIf { it > 0 }?.let { UrlValidator.formatDuration(it) }
+                    Text(
+                        text = buildString {
+                            append(sizeText)
+                            append(" • ")
+                            append(resText)
+                            if (durText != null) append(" • $durText")
+                            item.segmentCount?.let { append(" • $it parts") }
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TextPrimary
+                    )
+                    Text(
+                        text = effectiveUrl,
+                        style = MonoLabelStyle,
+                        color = TextSecondary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("detected_popup_url")
+                    )
+                }
+
+                if (item.variants.size > 1) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Quality / Variant",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            item.variants.forEachIndexed { vIdx, variant ->
+                                val picked = vIdx == selectedVariantIdx
+                                Surface(
+                                    color = if (picked) ElectricBlue else UdmSurfaceRecessed,
+                                    shape = RoundedCornerShape(6.dp),
+                                    modifier = Modifier.clickable { selectedVariantIdx = vIdx }
+                                ) {
+                                    Text(
+                                        text = variant.qualityLabel,
+                                        style = MonoLabelStyle.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (picked) OnAccent else TextPrimary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Destination selector (Downloads vs Hidden Vault)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = if (!saveToVault) ElectricBlueContainer else UdmSurfaceRecessed,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { saveToVault = false }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Outlined.Folder, null, tint = if (!saveToVault) ElectricBlue else TextSecondary, modifier = Modifier.size(16.dp))
+                            Text(
+                                "Downloads",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (!saveToVault) ElectricBlue else TextPrimary
+                            )
+                        }
+                    }
+                    Surface(
+                        color = if (saveToVault) ElectricBlueContainer else UdmSurfaceRecessed,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clickable { saveToVault = true }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Outlined.Lock, null, tint = if (saveToVault) ElectricBlue else TextSecondary, modifier = Modifier.size(16.dp))
+                            Text(
+                                "Hidden Vault",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (saveToVault) ElectricBlue else TextPrimary
+                            )
+                        }
+                    }
+                }
+
+                if (item.isTsOrHls) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { convertTs = !convertTs }
+                    ) {
+                        Checkbox(
+                            checked = convertTs,
+                            onCheckedChange = { convertTs = it },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = ElectricBlue,
+                                uncheckedColor = TextSecondary,
+                                checkmarkColor = OnAccent
+                            )
+                        )
+                        Text(
+                            text = "Convert TS to MP4/AAC",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextPrimary
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = SubtleDivider)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TextButton(onClick = { onPreview(configuredItem) }) {
+                        Icon(Icons.Outlined.PlayArrow, null, tint = ElectricBlue, modifier = Modifier.size(16.dp))
+                        Text(" Preview", color = ElectricBlue)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TextButton(onClick = onDismiss) {
+                            Text("Cancel", color = TextSecondary)
+                        }
+                        Button(
+                            onClick = { onConfirmDownload(configuredItem, convertTs, saveToVault) },
+                            enabled = item.isDownloadAvailable,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = ElectricBlue,
+                                contentColor = OnAccent
+                            ),
+                            shape = RoundedCornerShape(6.dp),
+                            modifier = Modifier.testTag("detected_confirm_download_button")
+                        ) {
+                            Text("Download", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun DetectedMediaRowItem(
     item: DetectedBrowserMedia,
     selectedVariantIdx: Int,
@@ -618,7 +913,8 @@ private fun DetectedMediaRowItem(
     onToggleSelect: () -> Unit,
     onStream: () -> Unit,
     onPreview: () -> Unit,
-    onDownload: () -> Unit,
+    onOpenDownloadPopup: () -> Unit,
+    onDownloadDirect: () -> Unit,
     onRemove: () -> Unit,
     onCopyLink: () -> Unit,
     onShareLink: () -> Unit,
@@ -629,17 +925,18 @@ private fun DetectedMediaRowItem(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(if (selected) ElectricBlue.copy(alpha = 0.08f) else UdmSurfaceRaised)
+            .background(if (selected) ElectricBlueContainer else UdmSurfaceRaised)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .testTag("detected_item_${item.id}")
                 .clickable(
                     onClick = {
                         if (showCheckbox) {
                             onToggleSelect()
                         } else if (item.isDownloadAvailable) {
-                            onDownload()
+                            onOpenDownloadPopup()
                         } else {
                             onStream()
                         }
@@ -656,12 +953,11 @@ private fun DetectedMediaRowItem(
                     colors = CheckboxDefaults.colors(
                         checkedColor = ElectricBlue,
                         uncheckedColor = TextSecondary,
-                        checkmarkColor = Color.White
+                        checkmarkColor = OnAccent
                     )
                 )
             }
 
-            // Left Column: Icon + Size + Parts
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -672,7 +968,7 @@ private fun DetectedMediaRowItem(
                         MediaFormatKind.VIDEO_WITH_AUDIO, MediaFormatKind.VIDEO_ONLY -> Icons.Outlined.Movie
                         MediaFormatKind.AUDIO_ONLY -> Icons.Outlined.AudioFile
                         MediaFormatKind.SUBTITLE -> Icons.Outlined.Subtitles
-                        else -> Icons.Outlined.InsertDriveFile
+                        else -> Icons.AutoMirrored.Outlined.InsertDriveFile
                     },
                     contentDescription = null,
                     tint = TextSecondary,
@@ -700,7 +996,6 @@ private fun DetectedMediaRowItem(
                 }
             }
 
-            // Middle Column: Source URL + Bold Filename + Resolution + Duration
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -766,7 +1061,6 @@ private fun DetectedMediaRowItem(
                 }
             }
 
-            // Right Column: 3-dot Menu
             Box {
                 IconButton(
                     onClick = { showOverflow = true },
@@ -795,7 +1089,7 @@ private fun DetectedMediaRowItem(
                         text = { Text("3. Download", color = TextPrimary) },
                         leadingIcon = { Icon(Icons.Outlined.Download, null, tint = ElectricBlue) },
                         enabled = item.isDownloadAvailable,
-                        onClick = { showOverflow = false; onDownload() }
+                        onClick = { showOverflow = false; onDownloadDirect() }
                     )
                     DropdownMenuItem(
                         text = { Text("4. Remove link", color = TextPrimary) },
@@ -832,9 +1126,8 @@ private fun DetectedMediaRowItem(
                 item.variants.forEachIndexed { vIdx, variant ->
                     val isPicked = vIdx == selectedVariantIdx
                     Surface(
-                        color = if (isPicked) ElectricBlue else UdmSurfaceElevated,
+                        color = if (isPicked) ElectricBlue else UdmSurfaceRecessed,
                         shape = RoundedCornerShape(6.dp),
-                        border = BorderStroke(1.dp, if (isPicked) ElectricBlue else HairlineBorder),
                         modifier = Modifier.clickable { onSelectVariant(vIdx) }
                     ) {
                         Text(
@@ -842,7 +1135,7 @@ private fun DetectedMediaRowItem(
                             style = MonoLabelStyle.copy(
                                 fontWeight = if (isPicked) FontWeight.Bold else FontWeight.Medium
                             ),
-                            color = if (isPicked) Color.White else TextPrimary,
+                            color = if (isPicked) OnAccent else TextPrimary,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }

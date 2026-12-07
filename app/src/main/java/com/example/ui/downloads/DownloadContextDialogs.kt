@@ -5,17 +5,14 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +28,6 @@ import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.EventBusy
@@ -91,15 +87,15 @@ import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
 import com.example.ui.theme.CharcoalElevated
 import com.example.ui.theme.EmbossedBorder
-import com.example.ui.theme.EmbossedDivider
 import com.example.ui.theme.EmbossedRaised
 import com.example.ui.theme.EmbossedRecessed
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
 import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.TextTertiary
 import java.io.File
 
 @Composable
@@ -246,8 +242,7 @@ fun IncompleteDownloadContextMenuDialog(
     ) {
         EmbossedSurface(
             backgroundColor = SecondaryBackground,
-            borderColor = EmbossedBorder,
-            cornerRadius = 16.dp,
+            cornerRadius = 12.dp,
             modifier = Modifier
                 .fillMaxWidth(0.90f)
                 .widthIn(max = 460.dp)
@@ -284,7 +279,7 @@ fun IncompleteDownloadContextMenuDialog(
                     }
                 }
 
-                HorizontalDivider(color = EmbossedDivider)
+                HorizontalDivider(color = SubtleDivider)
 
                 LazyColumn(
                     modifier = Modifier
@@ -361,7 +356,7 @@ fun RemoveDownloadConfirmDialog(
                         onCheckedChange = { alsoDeleteFile = it },
                         colors = CheckboxDefaults.colors(
                             checkedColor = AmberPrimary,
-                            checkmarkColor = Color.Black,
+                            checkmarkColor = OnAccent,
                             uncheckedColor = TextSecondary
                         ),
                         modifier = Modifier.testTag("remove_also_delete_checkbox")
@@ -375,7 +370,7 @@ fun RemoveDownloadConfirmDialog(
                 onClick = { onConfirm(alsoDeleteFile) },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = if (alsoDeleteFile) ErrorRed else AmberPrimary,
-                    contentColor = if (alsoDeleteFile) TextPrimary else Color.Black
+                    contentColor = OnAccent
                 ),
                 modifier = Modifier.testTag("remove_confirm_button")
             ) {
@@ -444,7 +439,7 @@ fun UpdateDownloadLinksDialog(
                         )
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent),
                 modifier = Modifier.testTag("update_links_save_button")
             ) {
                 Text("Save Links")
@@ -493,8 +488,7 @@ fun TaskSettingsAndRedownloadDialog(
     ) {
         EmbossedSurface(
             backgroundColor = CharcoalElevated,
-            borderColor = EmbossedBorder,
-            cornerRadius = 16.dp,
+            cornerRadius = 12.dp,
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .widthIn(max = 500.dp)
@@ -516,7 +510,7 @@ fun TaskSettingsAndRedownloadDialog(
                     }
                 }
 
-                HorizontalDivider(color = EmbossedDivider)
+                HorizontalDivider(color = SubtleDivider)
 
                 Column(
                     modifier = Modifier
@@ -547,7 +541,7 @@ fun TaskSettingsAndRedownloadDialog(
                             checked = useVault,
                             onCheckedChange = { useVault = it },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.Black,
+                                checkedThumbColor = OnAccent,
                                 checkedTrackColor = AmberPrimary
                             )
                         )
@@ -682,14 +676,14 @@ fun TaskSettingsAndRedownloadDialog(
                             checked = convertTsToMp4,
                             onCheckedChange = { convertTsToMp4 = it },
                             colors = SwitchDefaults.colors(
-                                checkedThumbColor = Color.Black,
+                                checkedThumbColor = OnAccent,
                                 checkedTrackColor = AmberPrimary
                             )
                         )
                     }
                 }
 
-                HorizontalDivider(color = EmbossedDivider)
+                HorizontalDivider(color = SubtleDivider)
 
                 Row(
                     modifier = Modifier
@@ -747,7 +741,7 @@ fun TaskSettingsAndRedownloadDialog(
                                 )
                             )
                         },
-                        colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black),
+                        colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent),
                         modifier = Modifier.testTag("options_confirm_button")
                     ) {
                         Text(confirmLabel)
@@ -883,7 +877,7 @@ fun CopyMoveRenameDialog(
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black),
+                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent),
                 modifier = Modifier.testTag("cmr_confirm_button")
             ) {
                 Text(when (mode) { 0 -> "Rename"; 1 -> "Copy"; else -> "Move" })
@@ -910,8 +904,7 @@ fun ExportDownloadDialog(
         text = {
             Surface(
                 color = EmbossedRecessed,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, EmbossedBorder)
+                shape = RoundedCornerShape(8.dp)
             ) {
                 Text(
                     text = exportText,
@@ -947,7 +940,7 @@ fun ExportDownloadDialog(
                         context.startActivity(Intent.createChooser(share, "Export ${task.fileName}"))
                         onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent)
                 ) {
                     Text("Share")
                 }

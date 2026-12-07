@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
@@ -48,6 +49,12 @@ enum class ResourceCategory {
     MEDIA_STREAM,
     PLAYER_SCRIPT,
     NORMAL_SITE_RESOURCE
+}
+
+enum class NavigationDecision {
+    ALLOW,
+    BLOCK_SILENTLY,
+    PROMPT_POPUP_ALERT
 }
 
 data class RequestFilterDecision(
@@ -259,6 +266,54 @@ class AdBlockEngine(
         return RequestFilterDecision(false, null, category)
     }
 
+    /**
+     * Distinguishes normal same-site navigation, user-clicked links, trusted OAuth/payment redirects,
+     * ad/popup domains, and suspicious background cross-domain redirects.
+     */
+    fun classifyNavigationRedirect(
+        sourceUrl: String,
+        destinationUrl: String,
+        isRedirect: Boolean,
+        hasGesture: Boolean,
+        settings: AppSettings,
+        exception: WebsiteExceptionEntity?
+    ): NavigationDecision {
+        val destHost = runCatching {
+            URI(destinationUrl).host?.lowercase(Locale.US)?.removePrefix("www.")
+        }.getOrNull() ?: return NavigationDecision.ALLOW
+
+        // 1. Known malicious / popup / ad redirect targets blocked on redirects or background navigations
+        if ((isRedirect || !hasGesture) && isPopupDomainBlocked(destinationUrl, settings, exception)) {
+            return NavigationDecision.BLOCK_SILENTLY
+        }
+
+        // 2. Same-site navigation or intra-domain CDN/auth redirect
+        if (isSameRootDomain(sourceUrl, destinationUrl)) {
+            return NavigationDecision.ALLOW
+        }
+
+        // 3. Trusted OAuth / SSO / payment / challenge domains
+        if (matchesDomain(destHost, TRUSTED_AUTH_PAYMENT_DOMAINS)) {
+            return NavigationDecision.ALLOW
+        }
+
+        // 4. Direct user click
+        if (hasGesture && !isRedirect) {
+            return NavigationDecision.ALLOW
+        }
+
+        // 5. Cross-domain navigation or redirect without user gesture (or redirect to ad/popup host)
+        if (!hasGesture && settings.popupAlertEnabled) {
+            return NavigationDecision.PROMPT_POPUP_ALERT
+        }
+
+        if (isRedirect && isPopupDomainBlocked(destinationUrl, settings, exception)) {
+            return NavigationDecision.BLOCK_SILENTLY
+        }
+
+        return NavigationDecision.ALLOW
+    }
+
     private fun recordBlock(
         rawUrl: String,
         host: String,
@@ -313,25 +368,62 @@ class AdBlockEngine(
         return isSameSite(hostA, hostB)
     }
 
-    suspend fun refreshFilterLists(remoteListUrl: String? = null): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun refreshFilterLists(
+        remoteListUrl: String? = null,
+        force: Boolean = false
+    ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val base = builtInDefaultBundle()
-            val nextVersion = "2026.12.${((System.currentTimeMillis() / 1000L) % 900 + 100)}"
-            val updatedBundle = if (!remoteListUrl.isNullOrBlank()) {
-                val req = Request.Builder().url(remoteListUrl).build()
-                val extraHosts = okHttpClient.newCall(req).execute().use { resp ->
-                    check(resp.isSuccessful) { "Filter update HTTP ${resp.code}" }
-                    val raw = resp.body?.string().orEmpty()
-                    parseAndValidateHostList(raw)
-                }
-                check(extraHosts.isNotEmpty()) { "Filter list validation failed: no valid domain rules." }
-                base.copy(
-                    version = nextVersion,
-                    adDomains = base.adDomains + extraHosts
-                )
-            } else {
-                base.copy(version = nextVersion)
+            val now = System.currentTimeMillis()
+            val currentSettings = preferencesRepository.settings.first()
+            if (!force &&
+                remoteListUrl.isNullOrBlank() &&
+                cacheFile.exists() &&
+                currentSettings.filterListLastUpdated > 0L &&
+                (now - currentSettings.filterListLastUpdated) < DEFAULT_REFRESH_COOLDOWN_MS
+            ) {
+                return@runCatching activeBundle.version
             }
+
+            val base = builtInDefaultBundle()
+            val nextVersion = "2026.12.${((now / 1000L) % 900 + 100)}"
+            val candidateUrls = if (!remoteListUrl.isNullOrBlank()) {
+                listOf(remoteListUrl)
+            } else {
+                DEFAULT_FILTER_LIST_URLS
+            }
+
+            var extraHosts = emptySet<String>()
+            var lastError: Throwable? = null
+            for (sourceUrl in candidateUrls) {
+                val parsedResult = runCatching {
+                    val req = Request.Builder()
+                        .url(sourceUrl)
+                        .header("Accept", "text/plain")
+                        .build()
+                    okHttpClient.newCall(req).execute().use { resp ->
+                        check(resp.isSuccessful) { "Filter update HTTP ${resp.code}" }
+                        val raw = resp.body?.string().orEmpty()
+                        val parsed = parseAndValidateHostList(raw)
+                        check(parsed.isNotEmpty()) { "Filter list validation failed: no valid domain rules." }
+                        parsed
+                    }
+                }
+                if (parsedResult.isSuccess) {
+                    extraHosts = extraHosts + parsedResult.getOrThrow()
+                    if (!remoteListUrl.isNullOrBlank()) break
+                } else {
+                    lastError = parsedResult.exceptionOrNull()
+                }
+            }
+
+            if (extraHosts.isEmpty()) {
+                throw IllegalStateException(lastError?.message ?: "Unable to fetch remote filter lists.")
+            }
+
+            val updatedBundle = base.copy(
+                version = nextVersion,
+                adDomains = base.adDomains + extraHosts
+            )
 
             val serialized = json.encodeToString(updatedBundle)
             if (cacheFile.exists()) {
@@ -340,7 +432,6 @@ class AdBlockEngine(
             cacheFile.writeText(serialized)
             activeBundle = updatedBundle
 
-            val now = System.currentTimeMillis()
             preferencesRepository.update {
                 it.copy(
                     filterListVersion = nextVersion,
@@ -349,7 +440,8 @@ class AdBlockEngine(
             }
             nextVersion
         }.onFailure {
-            loadBundleFromFile(lkgFile)?.let { activeBundle = it }
+            val restored = loadBundleFromFile(lkgFile) ?: loadBundleFromFile(cacheFile) ?: builtInDefaultBundle()
+            activeBundle = restored
         }
     }
 
@@ -363,7 +455,7 @@ class AdBlockEngine(
         }
     }
 
-    private fun parseAndValidateHostList(raw: String): Set<String> {
+    fun parseAndValidateHostList(raw: String): Set<String> {
         val domainRegex = Regex("""^[a-z0-9.-]+\.[a-z]{2,}$""")
         val hosts = hashSetOf<String>()
         raw.lineSequence().take(50_000).forEach { line ->
@@ -374,8 +466,9 @@ class AdBlockEngine(
                 .removePrefix("127.0.0.1 ")
                 .removePrefix("||")
                 .substringBefore('^')
+                .substringBefore('#')
                 .trim()
-            if (domainRegex.matches(candidate)) {
+            if (candidate != "localhost" && domainRegex.matches(candidate)) {
                 hosts.add(candidate)
             }
         }
@@ -525,6 +618,13 @@ class AdBlockEngine(
     }
 
     companion object {
+        private const val DEFAULT_REFRESH_COOLDOWN_MS = 6L * 60L * 60L * 1000L
+
+        private val DEFAULT_FILTER_LIST_URLS = listOf(
+            "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=hosts&showintro=0&mimetype=plaintext",
+            "https://adaway.org/hosts.txt"
+        )
+
         private val PLAYER_SCRIPT_KEYWORDS = listOf(
             "hls.js", "hls.min.js", "dash.all", "dash.js", "video.js", "video.min.js",
             "videojs", "shaka-player", "jwplayer", "plyr", "clappr", "flowplayer",
@@ -535,6 +635,18 @@ class AdBlockEngine(
             "cdnjs.cloudflare.com", "cdn.jsdelivr.net", "unpkg.com", "vjs.zencdn.net",
             "jwpcdn.com", "akamaihd.net", "cloudfront.net", "googlevideo.com",
             "vimeocdn.com", "twimg.com", "fbcdn.net"
+        )
+
+        private val TRUSTED_AUTH_PAYMENT_DOMAINS = setOf(
+            "accounts.google.com",
+            "login.microsoftonline.com",
+            "appleid.apple.com",
+            "github.com",
+            "checkout.stripe.com",
+            "paypal.com",
+            "challenges.cloudflare.com",
+            "hcaptcha.com",
+            "recaptcha.net"
         )
     }
 }

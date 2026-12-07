@@ -21,7 +21,6 @@ import android.webkit.WebViewClient
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,7 +85,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -106,30 +104,33 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
+import com.example.browser.NavigationDecision
 import com.example.data.local.entity.WebsiteExceptionEntity
 import com.example.data.preferences.AppSettings
 import com.example.domain.model.BrowserMenuItemId
 import com.example.domain.model.DetectedMediaState
-import com.example.ui.components.EmbossedSurface
-import com.example.ui.components.RecessedSurface
 import com.example.ui.components.UdmBrandMark
 import com.example.ui.downloads.BatchDownloadDialog
 import com.example.ui.downloads.WebsiteGrabberDialog
+import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmbossedBorder
-import com.example.ui.theme.EmbossedDivider
 import com.example.ui.theme.EmbossedRaised
 import com.example.ui.theme.ErrorRed
+import com.example.ui.theme.LocalUdmColors
 import com.example.ui.theme.MonoBodyStyle
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
 import com.example.ui.theme.PrimaryBackground
 import com.example.ui.theme.RecessedBackground
 import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
+import com.example.ui.theme.UdmSurfaceRecessed
 import com.example.util.UrlValidator
+import kotlinx.coroutines.flow.StateFlow
 import java.io.ByteArrayInputStream
 
 private enum class BrowserExitAction {
@@ -244,11 +245,27 @@ fun BrowserScreen(
         }
     }
 
-    BackHandler(enabled = showMenuOverlay || showTabsDrawer || activeTab.canGoBack) {
-        when {
-            showMenuOverlay -> showMenuOverlay = false
-            showTabsDrawer -> showTabsDrawer = false
-            else -> viewModel.getWebView(activeTab.id)?.goBack()
+    BackHandler(
+        enabled = !showMenuOverlay &&
+            !showTabsDrawer &&
+            !showDetectedFilesDialog &&
+            !showBookmarksSheet &&
+            !showHistorySheet &&
+            !showSiteShieldSheet &&
+            !showWebsiteGrabber &&
+            !showBatchDownloader &&
+            pendingBrowserExitAction == null &&
+            pendingPopup == null
+    ) {
+        val wv = viewModel.getWebView(activeTab.id)
+        when (viewModel.handleBackNavigation(canWebViewGoBackOverride = wv?.canGoBack())) {
+            BrowserBackAction.WebViewGoBack -> Unit
+            is BrowserBackAction.ClosedTabAndActivatedPrevious -> Unit
+            BrowserBackAction.NavigateHome -> Unit
+            BrowserBackAction.AskBeforeExit -> {
+                pendingBrowserExitAction = BrowserExitAction.DEFAULT_EXIT
+            }
+            BrowserBackAction.ExitApp -> onExitBrowserApp()
         }
     }
 
@@ -258,9 +275,9 @@ fun BrowserScreen(
             .fillMaxSize()
             .background(PrimaryBackground)
     ) {
-        val drawerWidthPx = with(density) { (maxWidth * 0.82f).coerceIn(260.dp, 460.dp).toPx() }.coerceAtLeast(1f)
+        val drawerWidthPx = with(density) { (maxWidth * 0.80f).coerceIn(256.dp, 420.dp).toPx() }.coerceAtLeast(1f)
         Column(modifier = Modifier.fillMaxSize()) {
-            // Top Browser Header Bar: swipe right also opens Left Tabs Drawer cleanly
+            // Top Browser Header Bar: swipe right opens Left Tabs Drawer
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -277,14 +294,14 @@ fun BrowserScreen(
                             onHorizontalDrag = { change, dragAmount ->
                                 totalDrag += dragAmount
                                 velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                if (totalDrag > 8f) {
+                                if (totalDrag > 6f) {
                                     change.consume()
                                     tabsDrawerDragFraction = (totalDrag / drawerWidthPx).coerceIn(0f, 1f)
                                 }
                             },
                             onDragEnd = {
                                 val vx = velocityTracker.calculateVelocity().x
-                                if ((tabsDrawerDragFraction ?: 0f) > 0.28f || vx > 480f) {
+                                if ((tabsDrawerDragFraction ?: 0f) > 0.18f || vx > 320f) {
                                     showTabsDrawer = true
                                 }
                                 tabsDrawerDragFraction = null
@@ -294,16 +311,20 @@ fun BrowserScreen(
                             }
                         )
                     }
-                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                    .padding(horizontal = 8.dp, vertical = 7.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Upper-left Tabs Switcher Button (opens Left Slide-In Tabs Drawer)
-                EmbossedSurface(
-                    cornerRadius = 8.dp,
-                    borderColor = if (activeTab.isPrivate) AmberPrimary else EmbossedBorder,
+                // Upper-left Tabs Switcher Button (flat 1DM-style counter tile)
+                Surface(
+                    color = UdmSurfaceRecessed,
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .size(width = 40.dp, height = 40.dp)
+                        .then(
+                            if (activeTab.isPrivate) Modifier.border(1.dp, AmberPrimary, RoundedCornerShape(8.dp))
+                            else Modifier
+                        )
                         .clickable { showTabsDrawer = true }
                         .testTag("browser_tabs_button")
                 ) {
@@ -316,13 +337,17 @@ fun BrowserScreen(
                     }
                 }
 
-                // Center Recessed Address / Search Bar (single-tap selects all text + opens keyboard)
-                RecessedSurface(
-                    cornerRadius = 10.dp,
-                    borderColor = if (hasUrlBarFocus) AmberPrimary else EmbossedBorder,
+                // Center Flat Address / Search Bar
+                Surface(
+                    color = UdmSurfaceRecessed,
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(42.dp)
+                        .height(40.dp)
+                        .then(
+                            if (hasUrlBarFocus) Modifier.border(1.dp, AmberPrimary, RoundedCornerShape(8.dp))
+                            else Modifier
+                        )
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
@@ -339,7 +364,7 @@ fun BrowserScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 8.dp),
+                            .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
@@ -399,40 +424,22 @@ fun BrowserScreen(
                                 .testTag("browser_url_input")
                         )
 
-                        if (hasUrlBarFocus && urlFieldValue.text.isNotEmpty()) {
-                            IconButton(
-                                onClick = { urlFieldValue = TextFieldValue("") },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(Icons.Outlined.Close, "Clear URL", tint = TextSecondary, modifier = Modifier.size(15.dp))
-                            }
-                        } else if (activeTab.isLoading) {
-                            IconButton(
-                                onClick = { viewModel.getWebView(activeTab.id)?.stopLoading() },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(Icons.Outlined.Close, "Stop", tint = TextSecondary, modifier = Modifier.size(15.dp))
-                            }
-                        } else {
-                            IconButton(
-                                onClick = {
-                                    val share = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, activeTab.url)
-                                    }
-                                    context.startActivity(Intent.createChooser(share, "Share URL"))
-                                },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(Icons.Outlined.Share, "Share URL", tint = TextSecondary, modifier = Modifier.size(15.dp))
-                            }
-                            IconButton(
-                                onClick = { viewModel.getWebView(activeTab.id)?.reload() },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(Icons.Outlined.Refresh, "Reload", tint = TextSecondary, modifier = Modifier.size(15.dp))
-                            }
-                        }
+                        BrowserUrlBarTrailingActions(
+                            tabId = activeTab.id,
+                            hasUrlBarFocus = hasUrlBarFocus,
+                            urlTextNotEmpty = urlFieldValue.text.isNotEmpty(),
+                            tabLoadProgressFlow = viewModel.tabLoadProgress,
+                            onClearUrl = { urlFieldValue = TextFieldValue("") },
+                            onStopLoading = { viewModel.getWebView(activeTab.id)?.stopLoading() },
+                            onShareUrl = {
+                                val share = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_TEXT, activeTab.url)
+                                }
+                                context.startActivity(Intent.createChooser(share, "Share URL"))
+                            },
+                            onReloadUrl = { viewModel.getWebView(activeTab.id)?.reload() }
+                        )
                     }
                 }
 
@@ -443,13 +450,13 @@ fun BrowserScreen(
                     label = "browser_dl_tint"
                 )
                 Box(contentAlignment = Alignment.TopEnd) {
-                    EmbossedSurface(
-                        cornerRadius = 8.dp,
-                        borderColor = if (hasMedia && settings.showDownloadIndicator) AmberPrimary else EmbossedBorder,
+                    Surface(
+                        color = if (hasMedia && settings.showDownloadIndicator) AmberContainer else UdmSurfaceRecessed,
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .size(40.dp)
                             .clickable {
-                                viewModel.scanDomMediaResources(activeTab.id)
+                                viewModel.scanDomMediaResources(activeTab.id, immediate = true)
                                 showDetectedFilesDialog = true
                             }
                             .testTag("browser_download_button")
@@ -476,15 +483,16 @@ fun BrowserScreen(
                             Text(
                                 text = detectedMedia.size.coerceAtMost(99).toString(),
                                 style = MonoLabelStyle.copy(fontWeight = FontWeight.Bold),
-                                color = Color.Black
+                                color = OnAccent
                             )
                         }
                     }
                 }
 
                 // Upper-Right Three-Dot Menu Button
-                EmbossedSurface(
-                    cornerRadius = 8.dp,
+                Surface(
+                    color = UdmSurfaceRecessed,
+                    shape = RoundedCornerShape(8.dp),
                     modifier = Modifier
                         .size(40.dp)
                         .clickable { showMenuOverlay = true }
@@ -501,8 +509,7 @@ fun BrowserScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(RecessedBackground)
-                        .border(BorderStroke(1.dp, AmberPrimary.copy(alpha = 0.6f)))
+                        .background(AmberContainer)
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .testTag("browser_refresh_link_banner"),
                     verticalAlignment = Alignment.CenterVertically,
@@ -548,18 +555,10 @@ fun BrowserScreen(
                 }
             }
 
-            if (activeTab.isLoading) {
-                LinearProgressIndicator(
-                    progress = { (activeTab.progress / 100f).coerceIn(0.05f, 1f) },
-                    color = AmberPrimary,
-                    trackColor = PrimaryBackground,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.dp)
-                )
-            } else {
-                HorizontalDivider(color = EmbossedDivider)
-            }
+            BrowserProgressStrip(
+                tabId = activeTab.id,
+                tabLoadProgressFlow = viewModel.tabLoadProgress
+            )
 
             // WEBVIEW HOST + Left-edge Swipe Zone for Tabs Drawer
             Box(
@@ -573,8 +572,7 @@ fun BrowserScreen(
                         tab = activeTab,
                         viewModel = viewModel,
                         settings = settings,
-                        exceptions = exceptions,
-                        onOpenDownloads = onNavigateToDownloads
+                        exceptions = exceptions
                     )
                 }
 
@@ -603,7 +601,7 @@ fun BrowserScreen(
                                     },
                                     onDragEnd = {
                                         val vx = velocityTracker.calculateVelocity().x
-                                        if ((tabsDrawerDragFraction ?: 0f) > 0.25f || vx > 420f) {
+                                        if ((tabsDrawerDragFraction ?: 0f) > 0.18f || vx > 320f) {
                                             showTabsDrawer = true
                                         }
                                         tabsDrawerDragFraction = null
@@ -680,7 +678,7 @@ fun BrowserScreen(
                     BrowserMenuItemId.DOWNLOADS -> onNavigateToDownloads()
                     BrowserMenuItemId.PAGE_RESOURCES,
                     BrowserMenuItemId.CAPTURE_MEDIA -> {
-                        viewModel.scanDomMediaResources(activeTab.id)
+                        viewModel.scanDomMediaResources(activeTab.id, immediate = true)
                         showDetectedFilesDialog = true
                     }
                     BrowserMenuItemId.AD_BLOCKING -> showSiteShieldSheet = true
@@ -751,7 +749,7 @@ fun BrowserScreen(
                             }
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.White),
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent),
                     modifier = Modifier.testTag("confirm_exit_browser_button")
                 ) {
                     Text("EXIT", fontWeight = FontWeight.Bold)
@@ -771,26 +769,27 @@ fun BrowserScreen(
             mediaList = detectedMedia,
             detectionState = detectionState,
             defaultConvertTsToMp4Aac = settings.convertTsToMp4AacDefault,
-            onDownloadItem = { media, convertTs ->
-                viewModel.enqueueDetectedMedia(media, convertTs) { wasRefresh ->
+            onDownloadItem = { media, convertTs, saveToVault ->
+                viewModel.enqueueDetectedMedia(media, convertTs, saveToVault) { wasRefresh ->
                     val msg = if (wasRefresh) {
                         "Updated download link: ${media.fileName}"
+                    } else if (saveToVault) {
+                        "Added to Hidden Vault Downloads: ${media.fileName}"
                     } else {
                         "Added to UDM Downloads: ${media.fileName}"
                     }
                     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                 }
                 showDetectedFilesDialog = false
-                onNavigateToDownloads()
             },
             onDownloadSelected = { items, convertTs ->
                 viewModel.enqueueDetectedMediaBatch(items, convertTs)
                 Toast.makeText(context, "Added ${items.size} file(s) to UDM Downloads.", Toast.LENGTH_SHORT).show()
-                onNavigateToDownloads()
+                showDetectedFilesDialog = false
             },
             onRemoveItem = { id -> viewModel.mediaDetector.removeItem(activeTab.id, id) },
             onClearAll = { viewModel.mediaDetector.clearTab(activeTab.id) },
-            onRescanDom = { viewModel.scanDomMediaResources(activeTab.id) },
+            onRescanDom = { viewModel.scanDomMediaResources(activeTab.id, immediate = true) },
             onClose = { showDetectedFilesDialog = false }
         )
     }
@@ -816,7 +815,9 @@ fun BrowserScreen(
         WebsiteGrabberDialog(
             initialUrl = activeTab.url,
             container = viewModel.container,
-            onEnqueued = { onNavigateToDownloads() },
+            onEnqueued = {
+                Toast.makeText(context, "Added grabbed links to UDM Downloads.", Toast.LENGTH_SHORT).show()
+            },
             onDismiss = { showWebsiteGrabber = false }
         )
     }
@@ -825,7 +826,9 @@ fun BrowserScreen(
     if (showBatchDownloader) {
         BatchDownloadDialog(
             container = viewModel.container,
-            onEnqueued = { onNavigateToDownloads() },
+            onEnqueued = {
+                Toast.makeText(context, "Added batch links to UDM Downloads.", Toast.LENGTH_SHORT).show()
+            },
             onDismiss = { showBatchDownloader = false }
         )
     }
@@ -853,7 +856,7 @@ fun BrowserScreen(
                     style = MonoLabelStyle,
                     color = AmberPrimary
                 )
-                HorizontalDivider(color = EmbossedDivider)
+                HorizontalDivider(color = SubtleDivider)
                 SiteToggle("Disable Ad Blocking for this site", currentEx.disableAdBlocking) { v ->
                     viewModel.saveWebsiteException(currentEx.copy(disableAdBlocking = v, updatedAt = System.currentTimeMillis()))
                 }
@@ -909,16 +912,13 @@ fun BrowserScreen(
                         Text(if (isBm) "Remove Current" else "Bookmark Current", color = AmberPrimary)
                     }
                 }
-                HorizontalDivider(color = EmbossedDivider)
+                HorizontalDivider(color = SubtleDivider)
                 if (bookmarks.isEmpty()) {
                     Text("No bookmarks saved yet.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                         items(bookmarks, key = { it.id }) { bm ->
-                            Surface(
-                                color = EmbossedRaised,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, EmbossedBorder),
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -927,7 +927,7 @@ fun BrowserScreen(
                                     }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(12.dp),
+                                    modifier = Modifier.padding(vertical = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
@@ -939,6 +939,7 @@ fun BrowserScreen(
                                         Icon(Icons.Outlined.Close, "Remove bookmark", tint = TextSecondary)
                                     }
                                 }
+                                HorizontalDivider(color = SubtleDivider)
                             }
                         }
                     }
@@ -971,16 +972,13 @@ fun BrowserScreen(
                         Text("Clear", color = ErrorRed)
                     }
                 }
-                HorizontalDivider(color = EmbossedDivider)
+                HorizontalDivider(color = SubtleDivider)
                 if (history.isEmpty()) {
                     Text("No history recorded.", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 } else {
-                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
                         items(history, key = { it.id }) { item ->
-                            Surface(
-                                color = EmbossedRaised,
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, EmbossedBorder),
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -988,16 +986,82 @@ fun BrowserScreen(
                                         showHistorySheet = false
                                     }
                             ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
+                                Column(modifier = Modifier.padding(vertical = 10.dp)) {
                                     Text(item.title, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, maxLines = 1)
                                     Text(item.url, style = MonoLabelStyle, color = TextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
+                                HorizontalDivider(color = SubtleDivider)
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BrowserUrlBarTrailingActions(
+    tabId: String,
+    hasUrlBarFocus: Boolean,
+    urlTextNotEmpty: Boolean,
+    tabLoadProgressFlow: StateFlow<Map<String, TabLoadProgress>>,
+    onClearUrl: () -> Unit,
+    onStopLoading: () -> Unit,
+    onShareUrl: () -> Unit,
+    onReloadUrl: () -> Unit
+) {
+    val progressMap by tabLoadProgressFlow.collectAsStateWithLifecycle()
+    val isLoading = progressMap[tabId]?.isLoading == true
+
+    if (hasUrlBarFocus && urlTextNotEmpty) {
+        IconButton(
+            onClick = onClearUrl,
+            modifier = Modifier.size(24.dp)
+        ) {
+            Icon(Icons.Outlined.Close, "Clear URL", tint = TextSecondary, modifier = Modifier.size(15.dp))
+        }
+    } else if (isLoading) {
+        IconButton(
+            onClick = onStopLoading,
+            modifier = Modifier.size(24.dp)
+        ) {
+            Icon(Icons.Outlined.Close, "Stop", tint = TextSecondary, modifier = Modifier.size(15.dp))
+        }
+    } else {
+        IconButton(
+            onClick = onShareUrl,
+            modifier = Modifier.size(24.dp)
+        ) {
+            Icon(Icons.Outlined.Share, "Share URL", tint = TextSecondary, modifier = Modifier.size(15.dp))
+        }
+        IconButton(
+            onClick = onReloadUrl,
+            modifier = Modifier.size(24.dp)
+        ) {
+            Icon(Icons.Outlined.Refresh, "Reload", tint = TextSecondary, modifier = Modifier.size(15.dp))
+        }
+    }
+}
+
+@Composable
+private fun BrowserProgressStrip(
+    tabId: String,
+    tabLoadProgressFlow: StateFlow<Map<String, TabLoadProgress>>
+) {
+    val progressMap by tabLoadProgressFlow.collectAsStateWithLifecycle()
+    val loadState = progressMap[tabId]
+    if (loadState?.isLoading == true) {
+        LinearProgressIndicator(
+            progress = { (loadState.progress / 100f).coerceIn(0.05f, 1f) },
+            color = AmberPrimary,
+            trackColor = PrimaryBackground,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+        )
+    } else {
+        HorizontalDivider(color = SubtleDivider)
     }
 }
 
@@ -1013,7 +1077,7 @@ private fun SiteToggle(label: String, checked: Boolean, onChange: (Boolean) -> U
             checked = checked,
             onCheckedChange = onChange,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
+                checkedThumbColor = OnAccent,
                 checkedTrackColor = AmberPrimary,
                 uncheckedThumbColor = TextSecondary,
                 uncheckedTrackColor = EmbossedRaised
@@ -1028,13 +1092,13 @@ private fun BrowserWebViewHost(
     tab: BrowserTabState,
     viewModel: BrowserViewModel,
     settings: AppSettings,
-    exceptions: List<WebsiteExceptionEntity>,
-    onOpenDownloads: () -> Unit
+    exceptions: List<WebsiteExceptionEntity>
 ) {
     val latestSettings = remember { mutableStateOf(settings) }
     val latestExceptions = remember { mutableStateOf(exceptions) }
     val currentTabState = remember { mutableStateOf(tab) }
     val cachedUserAgent = remember { mutableStateOf("") }
+    val isDarkTheme = LocalUdmColors.current.isDark
     latestSettings.value = settings
     latestExceptions.value = exceptions
     currentTabState.value = tab
@@ -1054,7 +1118,7 @@ private fun BrowserWebViewHost(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT
                 )
-                setBackgroundColor(android.graphics.Color.parseColor("#000000"))
+                setBackgroundColor(if (isDarkTheme) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
 
                 val siteEx = UrlValidator.extractDomain(tab.url)?.let { dom ->
                     latestExceptions.value.firstOrNull { it.domain == dom }
@@ -1067,7 +1131,9 @@ private fun BrowserWebViewHost(
                     allowFileAccess = false
                     allowContentAccess = false
                     mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                    safeBrowsingEnabled = true
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                        safeBrowsingEnabled = true
+                    }
                     mediaPlaybackRequiresUserGesture = false
                     setSupportMultipleWindows(true)
                     javaScriptCanOpenWindowsAutomatically = true
@@ -1077,7 +1143,7 @@ private fun BrowserWebViewHost(
 
                 runCatching {
                     if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
-                        WebSettingsCompat.setAlgorithmicDarkeningAllowed(this.settings, true)
+                        WebSettingsCompat.setAlgorithmicDarkeningAllowed(this.settings, isDarkTheme)
                     }
                 }
 
@@ -1093,7 +1159,7 @@ private fun BrowserWebViewHost(
                     object {
                         @JavascriptInterface
                         fun onMediaHint() {
-                            post { viewModel.scanDomMediaResources(tab.id) }
+                            post { viewModel.scanDomMediaResources(tab.id, immediate = false) }
                         }
                     },
                     "UdmMediaBridge"
@@ -1114,7 +1180,6 @@ private fun BrowserWebViewHost(
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
-                        onOpenDownloads()
                     }
                 }
 
@@ -1124,10 +1189,10 @@ private fun BrowserWebViewHost(
                         view?.let {
                             cachedUserAgent.value = runCatching { it.settings.userAgentString }.getOrDefault(cachedUserAgent.value)
                         }
+                        viewModel.updateTabProgress(tab.id, progress = 12, isLoading = true)
                         viewModel.updateTab(tab.id) {
                             it.copy(
                                 url = safeUrl,
-                                isLoading = true,
                                 urlStack = (it.urlStack + safeUrl).distinct().takeLast(25),
                                 canGoBack = view?.canGoBack() ?: false,
                                 canGoForward = view?.canGoForward() ?: false
@@ -1142,12 +1207,11 @@ private fun BrowserWebViewHost(
                         view?.let {
                             cachedUserAgent.value = runCatching { it.settings.userAgentString }.getOrDefault(cachedUserAgent.value)
                         }
+                        viewModel.updateTabProgress(tab.id, progress = 100, isLoading = false)
                         viewModel.updateTab(tab.id) {
                             it.copy(
                                 url = safeUrl,
                                 title = title,
-                                isLoading = false,
-                                progress = 100,
                                 canGoBack = view?.canGoBack() ?: false,
                                 canGoForward = view?.canGoForward() ?: false
                             )
@@ -1155,7 +1219,7 @@ private fun BrowserWebViewHost(
                         viewModel.recordHistoryIfNotPrivate(tab.id, title, safeUrl)
                         viewModel.mediaDetector.onPageFinished(tab.id)
                         if (view?.settings?.javaScriptEnabled == true) {
-                            viewModel.scanDomMediaResources(tab.id)
+                            viewModel.scanDomMediaResources(tab.id, immediate = false)
                             view.evaluateJavascript(
                                 """
                                 (function(){
@@ -1215,23 +1279,25 @@ private fun BrowserWebViewHost(
                             latestExceptions.value.firstOrNull { it.domain == dom }
                         }
                         if (request.isForMainFrame) {
-                            if ((request.isRedirect || !request.hasGesture()) &&
-                                viewModel.container.adBlockEngine.isPopupDomainBlocked(
-                                    urlStr,
-                                    latestSettings.value,
-                                    siteException
+                            when (
+                                viewModel.container.adBlockEngine.classifyNavigationRedirect(
+                                    sourceUrl = currentPage,
+                                    destinationUrl = urlStr,
+                                    isRedirect = request.isRedirect,
+                                    hasGesture = request.hasGesture(),
+                                    settings = latestSettings.value,
+                                    exception = siteException
                                 )
                             ) {
-                                viewModel.incrementBlockedCount(tab.id)
-                                return true
-                            }
-                            if (latestSettings.value.popupAlertEnabled &&
-                                !request.isRedirect &&
-                                !request.hasGesture() &&
-                                !viewModel.container.adBlockEngine.isSameRootDomain(currentPage, urlStr)
-                            ) {
-                                viewModel.raisePopupAlert(currentPage, urlStr)
-                                return true
+                                NavigationDecision.BLOCK_SILENTLY -> {
+                                    viewModel.incrementBlockedCount(tab.id)
+                                    return true
+                                }
+                                NavigationDecision.PROMPT_POPUP_ALERT -> {
+                                    viewModel.raisePopupAlert(currentPage, urlStr)
+                                    return true
+                                }
+                                NavigationDecision.ALLOW -> Unit
                             }
                         }
                         return false
@@ -1291,12 +1357,11 @@ private fun BrowserWebViewHost(
 
                 webChromeClient = object : WebChromeClient() {
                     override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                        viewModel.updateTab(tab.id) {
-                            it.copy(
-                                progress = newProgress,
-                                isLoading = newProgress < 100
-                            )
-                        }
+                        viewModel.updateTabProgress(
+                            tabId = tab.id,
+                            progress = newProgress,
+                            isLoading = newProgress in 1..99
+                        )
                     }
 
                     override fun onReceivedTitle(view: WebView?, title: String?) {
@@ -1380,8 +1445,20 @@ private fun BrowserWebViewHost(
                 }
 
                 viewModel.registerWebView(tab.id, this)
-                val headers = if (latestSettings.value.sendDoNotTrack) mapOf("DNT" to "1") else emptyMap()
-                loadUrl(tab.url, headers)
+                val savedBundle = viewModel.consumeSavedWebViewState(tab.id)
+                val restored = savedBundle != null && runCatching { restoreState(savedBundle) != null }.getOrDefault(false)
+                if (!restored) {
+                    val headers = if (latestSettings.value.sendDoNotTrack) mapOf("DNT" to "1") else emptyMap()
+                    loadUrl(tab.url, headers)
+                }
+            }
+        },
+        update = { wv ->
+            wv.setBackgroundColor(if (isDarkTheme) android.graphics.Color.BLACK else android.graphics.Color.WHITE)
+            runCatching {
+                if (WebViewFeature.isFeatureSupported(WebViewFeature.ALGORITHMIC_DARKENING)) {
+                    WebSettingsCompat.setAlgorithmicDarkeningAllowed(wv.settings, isDarkTheme)
+                }
             }
         }
     )

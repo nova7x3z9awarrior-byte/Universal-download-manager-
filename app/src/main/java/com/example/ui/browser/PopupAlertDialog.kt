@@ -8,7 +8,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -45,7 +44,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -60,7 +58,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -76,13 +73,15 @@ import com.example.domain.model.PopupAlertEvent
 import com.example.ui.theme.DialogWarningOrange
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
+import com.example.ui.theme.ScrimOverlayColor
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.UdmBgSecondary
 import com.example.ui.theme.UdmSurfaceElevated
 import com.example.ui.theme.UdmSurfaceRaised
+import com.example.ui.theme.UdmSurfaceRecessed
 import kotlinx.coroutines.launch
 
 @Composable
@@ -100,21 +99,25 @@ fun PopupAlertDialog(
     var showLogDialog by remember(event.id) { mutableStateOf(false) }
 
     val slideProgress = remember(event.id) { Animatable(0f) }
+    var dragFraction by remember(event.id) { mutableStateOf<Float?>(null) }
     var sheetHeightPx by remember { mutableFloatStateOf(420f) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(event.id) {
+        dragFraction = null
         slideProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+            animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
         )
     }
 
     val dismissWithAnimation: () -> Unit = {
         scope.launch {
+            dragFraction?.let { slideProgress.snapTo(it) }
+            dragFraction = null
             slideProgress.animateTo(
                 targetValue = 0f,
-                animationSpec = tween(durationMillis = 170, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
             )
             onReject()
         }
@@ -131,21 +134,21 @@ fun PopupAlertDialog(
             dismissWithAnimation()
         }
 
+        val activeFraction = (dragFraction ?: slideProgress.value).coerceIn(0f, 1f)
+
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.65f * slideProgress.value.coerceIn(0f, 1f)))
+                .background(ScrimOverlayColor.copy(alpha = ScrimOverlayColor.alpha * activeFraction))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = dismissWithAnimation
                 )
         ) {
-            // Bottom-Anchored AMOLED Bottom Sheet
             Surface(
                 color = UdmSurfaceRaised,
-                shape = RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp),
-                border = BorderStroke(1.dp, HairlineBorder),
+                shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
                 shadowElevation = 0.dp,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
@@ -154,24 +157,30 @@ fun PopupAlertDialog(
                     .imePadding()
                     .onSizeChanged { sheetHeightPx = it.height.toFloat().coerceAtLeast(240f) }
                     .graphicsLayer {
-                        translationY = (1f - slideProgress.value.coerceIn(0f, 1f)) * sheetHeightPx
+                        translationY = (1f - activeFraction) * sheetHeightPx
                     }
                     .pointerInput(sheetHeightPx) {
                         val velocityTracker = VelocityTracker()
                         detectVerticalDragGestures(
-                            onDragStart = { velocityTracker.resetTracking() },
+                            onDragStart = {
+                                velocityTracker.resetTracking()
+                                dragFraction = slideProgress.value
+                            },
                             onVerticalDrag = { change, dragAmount ->
                                 change.consume()
                                 velocityTracker.addPosition(change.uptimeMillis, change.position)
-                                val next = (slideProgress.value - (dragAmount / sheetHeightPx)).coerceIn(0f, 1f)
-                                scope.launch { slideProgress.snapTo(next) }
+                                val base = dragFraction ?: slideProgress.value
+                                dragFraction = (base - (dragAmount / sheetHeightPx)).coerceIn(0f, 1f)
                             },
                             onDragEnd = {
                                 val vy = velocityTracker.calculateVelocity().y
-                                if (vy > 480f || slideProgress.value < 0.72f) {
+                                val fraction = dragFraction ?: slideProgress.value
+                                if (vy > 320f || fraction < 0.82f) {
                                     dismissWithAnimation()
                                 } else {
                                     scope.launch {
+                                        slideProgress.snapTo(fraction)
+                                        dragFraction = null
                                         slideProgress.animateTo(
                                             targetValue = 1f,
                                             animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
@@ -180,7 +189,10 @@ fun PopupAlertDialog(
                                 }
                             },
                             onDragCancel = {
+                                val fraction = dragFraction ?: slideProgress.value
                                 scope.launch {
+                                    slideProgress.snapTo(fraction)
+                                    dragFraction = null
                                     slideProgress.animateTo(
                                         targetValue = 1f,
                                         animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
@@ -204,14 +216,13 @@ fun PopupAlertDialog(
                         .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Bottom-sheet drag handle pill
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
-                            .width(38.dp)
+                            .width(36.dp)
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(HairlineBorder)
+                            .background(SubtleDivider)
                     )
 
                     Row(
@@ -250,50 +261,47 @@ fun PopupAlertDialog(
                         }
                     }
 
-                    HorizontalDivider(color = HairlineBorder)
+                    HorizontalDivider(color = SubtleDivider)
 
-                    Surface(
-                        color = UdmBgSecondary,
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, HairlineBorder),
-                        modifier = Modifier.fillMaxWidth()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(UdmSurfaceRecessed)
+                            .padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        Text("Current page:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Text(
+                            text = event.sourceUrl,
+                            style = MonoLabelStyle,
+                            color = TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        HorizontalDivider(color = SubtleDivider)
+                        Text("Destination popup / redirect URL:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text("Current page:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
                             Text(
-                                text = event.sourceUrl,
+                                text = event.destinationUrl,
                                 style = MonoLabelStyle,
-                                color = TextPrimary,
+                                color = ElectricBlue,
                                 maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
                             )
-                            HorizontalDivider(color = HairlineBorder)
-                            Text("Destination popup / redirect URL:", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = event.destinationUrl,
-                                    style = MonoLabelStyle,
-                                    color = ElectricBlue,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                IconButton(
-                                    onClick = {
-                                        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                        cm?.setPrimaryClip(ClipData.newPlainText("Popup URL", event.destinationUrl))
-                                        Toast.makeText(context, "Destination URL copied.", Toast.LENGTH_SHORT).show()
-                                    }
-                                ) {
-                                    Icon(Icons.Outlined.ContentCopy, "Copy URL", tint = TextSecondary, modifier = Modifier.size(16.dp))
+                            IconButton(
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    cm?.setPrimaryClip(ClipData.newPlainText("Popup URL", event.destinationUrl))
+                                    Toast.makeText(context, "Destination URL copied.", Toast.LENGTH_SHORT).show()
                                 }
+                            ) {
+                                Icon(Icons.Outlined.ContentCopy, "Copy URL", tint = TextSecondary, modifier = Modifier.size(16.dp))
                             }
                         }
                     }
@@ -311,7 +319,7 @@ fun PopupAlertDialog(
                                 colors = CheckboxDefaults.colors(
                                     checkedColor = ElectricBlue,
                                     uncheckedColor = TextSecondary,
-                                    checkmarkColor = Color.White
+                                    checkmarkColor = OnAccent
                                 )
                             )
                             Text("Open in background tab", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
@@ -328,33 +336,29 @@ fun PopupAlertDialog(
                                 colors = CheckboxDefaults.colors(
                                     checkedColor = ElectricBlue,
                                     uncheckedColor = TextSecondary,
-                                    checkmarkColor = Color.White
+                                    checkmarkColor = OnAccent
                                 )
                             )
                             Text("Close current tab after opening new tab", style = MaterialTheme.typography.bodySmall, color = TextPrimary)
                         }
                     }
 
-                    HorizontalDivider(color = HairlineBorder)
+                    HorizontalDivider(color = SubtleDivider)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        TextButton(
                             onClick = { showPreviewUrl = true },
-                            border = BorderStroke(1.dp, HairlineBorder),
-                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("popup_alert_preview_button")
                         ) {
                             Text("PREVIEW", color = TextPrimary, style = MaterialTheme.typography.labelMedium)
                         }
-                        OutlinedButton(
+                        TextButton(
                             onClick = dismissWithAnimation,
-                            border = BorderStroke(1.dp, ErrorRed),
-                            shape = RoundedCornerShape(8.dp),
                             modifier = Modifier
                                 .weight(0.8f)
                                 .testTag("popup_alert_no_button")
@@ -363,8 +367,8 @@ fun PopupAlertDialog(
                         }
                         Button(
                             onClick = { onAllow(openInBackground, closeCurrentTab) },
-                            colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue, contentColor = Color.White),
-                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue, contentColor = OnAccent),
+                            shape = RoundedCornerShape(6.dp),
                             modifier = Modifier
                                 .weight(0.8f)
                                 .testTag("popup_alert_yes_button")
@@ -396,7 +400,7 @@ fun PopupAlertDialog(
                         showPreviewUrl = false
                         onAllow(openInBackground, closeCurrentTab)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue, contentColor = Color.White)
+                    colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue, contentColor = OnAccent)
                 ) {
                     Text("Open URL")
                 }

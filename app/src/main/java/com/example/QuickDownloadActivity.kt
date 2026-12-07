@@ -20,11 +20,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.preferences.AppSettings
 import com.example.download.EnqueueDownloadRequest
 import com.example.ui.components.EmbossedSurface
 import com.example.ui.components.QuickDownloadPanelContent
 import com.example.ui.components.QuickDownloadUiState
-import com.example.ui.theme.PrimaryBackground
+import com.example.ui.theme.ScrimOverlayColor
 import com.example.ui.theme.SecondaryBackground
 import com.example.ui.theme.UdmTheme
 import com.example.util.UrlValidationResult
@@ -44,7 +46,13 @@ class QuickDownloadActivity : ComponentActivity() {
         val container = (application as UniversalDownloaderApp).container
 
         setContent {
-            UdmTheme {
+            val settings by container.preferencesRepository.settings.collectAsStateWithLifecycle(
+                initialValue = AppSettings()
+            )
+            UdmTheme(
+                themeMode = settings.themeMode,
+                accentColor = settings.accentColor
+            ) {
                 val scope = rememberCoroutineScope()
 
                 BackHandler { finish() }
@@ -74,13 +82,13 @@ class QuickDownloadActivity : ComponentActivity() {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(PrimaryBackground.copy(alpha = 0.94f))
+                        .background(ScrimOverlayColor)
                         .padding(12.dp),
                     contentAlignment = Alignment.BottomCenter
                 ) {
                     EmbossedSurface(
                         backgroundColor = SecondaryBackground,
-                        cornerRadius = 18.dp,
+                        cornerRadius = 12.dp,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         QuickDownloadPanelContent(

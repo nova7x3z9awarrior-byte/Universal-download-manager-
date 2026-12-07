@@ -1,5 +1,8 @@
 package com.example.ui.browser
 
+import android.content.ComponentCallbacks2
+import android.os.Bundle
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebView
@@ -12,6 +15,7 @@ import com.example.data.local.entity.BrowserBookmarkEntity
 import com.example.data.local.entity.BrowserHistoryEntity
 import com.example.data.local.entity.WebsiteExceptionEntity
 import com.example.data.preferences.AppSettings
+import com.example.domain.model.BackButtonBehavior
 import com.example.domain.model.BrowserMenuItemId
 import com.example.domain.model.DetectedBrowserMedia
 import com.example.domain.model.PersistedTabState
@@ -19,6 +23,8 @@ import com.example.domain.model.PopupAlertEvent
 import com.example.download.EnqueueDownloadRequest
 import com.example.util.UrlValidator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -31,15 +37,16 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
-import java.net.URLEncoder
 import java.util.UUID
 
+/**
+ * Relatively stable tab metadata. High-frequency load progress lives in [TabLoadProgress]
+ * so WebChromeClient.onProgressChanged never triggers broad tab-list recompositions.
+ */
 data class BrowserTabState(
     val id: String = UUID.randomUUID().toString(),
     val title: String = "New Tab",
     val url: String = "https://www.google.com",
-    val isLoading: Boolean = false,
-    val progress: Int = 0,
     val canGoBack: Boolean = false,
     val canGoForward: Boolean = false,
     val isDesktopMode: Boolean = false,
@@ -48,6 +55,19 @@ data class BrowserTabState(
     val urlStack: List<String> = listOf("https://www.google.com"),
     val blockedRequestsCount: Int = 0
 )
+
+data class TabLoadProgress(
+    val isLoading: Boolean = false,
+    val progress: Int = 0
+)
+
+sealed interface BrowserBackAction {
+    data object WebViewGoBack : BrowserBackAction
+    data class ClosedTabAndActivatedPrevious(val closedTabId: String, val activatedTabId: String) : BrowserBackAction
+    data object NavigateHome : BrowserBackAction
+    data object AskBeforeExit : BrowserBackAction
+    data object ExitApp : BrowserBackAction
+}
 
 @Serializable
 private data class TabSessionSnapshot(
@@ -83,6 +103,9 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
     private val _activeTabId = MutableStateFlow(_tabs.value.first().id)
     val activeTabId: StateFlow<String> = _activeTabId.asStateFlow()
 
+    private val _tabLoadProgress = MutableStateFlow<Map<String, TabLoadProgress>>(emptyMap())
+    val tabLoadProgress: StateFlow<Map<String, TabLoadProgress>> = _tabLoadProgress.asStateFlow()
+
     private val _pendingPopupAlert = MutableStateFlow<PopupAlertEvent?>(null)
     val pendingPopupAlert: StateFlow<PopupAlertEvent?> = _pendingPopupAlert.asStateFlow()
 
@@ -91,21 +114,119 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
 
     val activeRefreshTaskId: StateFlow<String?> = container.activeBrowserRefreshTaskId.asStateFlow()
 
-    fun cancelBrowserRefresh() {
-        container.activeBrowserRefreshTaskId.value = null
-    }
+    // Activation history (most recently activated tab at the tail) for predictable Back navigation
+    private val tabVisitHistory = mutableListOf<String>()
 
-    // Pooled WebViews keyed by tabId so switching tabs or bottom navigation preserves state
+    // Bounded LRU WebView pool + saved Bundle states for memory-efficient tab restoration
     private val webViews = mutableMapOf<String, WebView>()
+    private val webViewLruOrder = ArrayDeque<String>()
+    private val savedWebViewStates = mutableMapOf<String, Bundle>()
+
+    // Debounce DOM media scan per tab so MutationObserver bursts don't spam evaluateJavascript
+    private val domScanDebounceJobs = mutableMapOf<String, Job>()
 
     init {
+        tabVisitHistory.add(_activeTabId.value)
         restoreTabSessionIfAvailable()
+        viewModelScope.launch {
+            container.memoryTrimEvents.collect { level ->
+                trimWebViewMemory(level)
+            }
+        }
+    }
+
+    fun cancelBrowserRefresh() {
+        container.activeBrowserRefreshTaskId.value = null
     }
 
     fun getWebView(tabId: String): WebView? = webViews[tabId]
 
     fun registerWebView(tabId: String, webView: WebView) {
-        webViews[tabId] = webView
+        val previous = webViews.put(tabId, webView)
+        if (previous != null && previous !== webView) {
+            safelyDestroyWebView(previous)
+        }
+        touchWebViewLru(tabId)
+        if (tabId == _activeTabId.value) {
+            runCatching { webView.onResume() }
+        } else {
+            runCatching { webView.onPause() }
+        }
+        evictInactiveWebViewsToLimit(MAX_ALIVE_WEBVIEWS)
+    }
+
+    fun consumeSavedWebViewState(tabId: String): Bundle? = savedWebViewStates.remove(tabId)
+
+    fun saveWebViewState(tabId: String): Boolean {
+        val wv = webViews[tabId] ?: return false
+        val bundle = Bundle()
+        val saved = runCatching { wv.saveState(bundle) != null }.getOrDefault(false)
+        if (saved && !bundle.isEmpty) {
+            savedWebViewStates[tabId] = bundle
+        }
+        return saved
+    }
+
+    fun hasSavedWebViewState(tabId: String): Boolean = savedWebViewStates.containsKey(tabId)
+
+    fun aliveWebViewCount(): Int = webViews.size
+
+    fun getTabVisitHistorySnapshot(): List<String> = tabVisitHistory.toList()
+
+    fun trimWebViewMemory(level: Int) {
+        val targetMaxAlive = when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE -> 1
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> 2
+            else -> MAX_ALIVE_WEBVIEWS
+        }
+        evictInactiveWebViewsToLimit(targetMaxAlive)
+    }
+
+    private fun touchWebViewLru(tabId: String) {
+        webViewLruOrder.remove(tabId)
+        webViewLruOrder.addLast(tabId)
+    }
+
+    private fun evictInactiveWebViewsToLimit(maxAlive: Int) {
+        val keepLimit = maxAlive.coerceAtLeast(1)
+        if (webViews.size <= keepLimit) return
+        val activeId = _activeTabId.value
+        val candidates = webViewLruOrder.filter { it != activeId && webViews.containsKey(it) }
+        var toEvict = webViews.size - keepLimit
+        for (tabId in candidates) {
+            if (toEvict <= 0) break
+            val wv = webViews[tabId] ?: continue
+            saveWebViewState(tabId)
+            webViews.remove(tabId)
+            webViewLruOrder.remove(tabId)
+            safelyDestroyWebView(wv)
+            toEvict--
+        }
+    }
+
+    private fun safelyDestroyWebView(webView: WebView) {
+        runCatching {
+            webView.onPause()
+            webView.stopLoading()
+            (webView.parent as? ViewGroup)?.removeView(webView)
+            webView.destroy()
+        }
+    }
+
+    private fun destroyTabResources(tabId: String) {
+        domScanDebounceJobs.remove(tabId)?.cancel()
+        savedWebViewStates.remove(tabId)
+        webViewLruOrder.remove(tabId)
+        webViews.remove(tabId)?.let(::safelyDestroyWebView)
+        _tabLoadProgress.value = _tabLoadProgress.value - tabId
+        mediaDetector.clearTab(tabId)
+    }
+
+    private fun recordTabActivation(tabId: String) {
+        tabVisitHistory.removeAll { it == tabId }
+        tabVisitHistory.add(tabId)
     }
 
     fun activeTab(): BrowserTabState {
@@ -133,28 +254,38 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
             isLoaded = selectImmediately,
             urlStack = listOf(targetUrl)
         )
+        val outgoingId = _activeTabId.value
         _tabs.value = _tabs.value + newTab
         if (selectImmediately) {
+            if (outgoingId != newTab.id) {
+                webViews[outgoingId]?.let { runCatching { it.onPause() } }
+            }
             _activeTabId.value = newTab.id
+            recordTabActivation(newTab.id)
         }
         persistTabSessionAsync()
         return newTab
     }
 
     fun selectTab(tabId: String) {
-        if (_tabs.value.any { it.id == tabId }) {
-            updateTab(tabId) { it.copy(isLoaded = true) }
-            _activeTabId.value = tabId
-            persistTabSessionAsync()
+        if (_tabs.value.none { it.id == tabId }) return
+        val previousId = _activeTabId.value
+        if (previousId != tabId) {
+            webViews[previousId]?.let { runCatching { it.onPause() } }
         }
+        updateTab(tabId) { if (it.isLoaded) it else it.copy(isLoaded = true) }
+        _activeTabId.value = tabId
+        recordTabActivation(tabId)
+        webViews[tabId]?.let { wv ->
+            touchWebViewLru(tabId)
+            runCatching { wv.onResume() }
+        }
+        persistTabSessionAsync()
     }
 
     fun closeTab(tabId: String) {
-        webViews.remove(tabId)?.apply {
-            stopLoading()
-            destroy()
-        }
-        mediaDetector.clearTab(tabId)
+        destroyTabResources(tabId)
+        tabVisitHistory.removeAll { it == tabId }
         val remaining = _tabs.value.filterNot { it.id == tabId }
         if (remaining.isEmpty()) {
             val fresh = BrowserTabState(
@@ -165,12 +296,19 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
             )
             _tabs.value = listOf(fresh)
             _activeTabId.value = fresh.id
+            recordTabActivation(fresh.id)
         } else {
             _tabs.value = remaining
             if (_activeTabId.value == tabId) {
-                val nextId = remaining.last().id
-                updateTab(nextId) { it.copy(isLoaded = true) }
+                val remainingIds = remaining.map { it.id }.toSet()
+                val nextId = tabVisitHistory.lastOrNull { it in remainingIds } ?: remaining.last().id
+                updateTab(nextId) { if (it.isLoaded) it else it.copy(isLoaded = true) }
                 _activeTabId.value = nextId
+                recordTabActivation(nextId)
+                webViews[nextId]?.let { wv ->
+                    touchWebViewLru(nextId)
+                    runCatching { wv.onResume() }
+                }
             }
         }
         persistTabSessionAsync()
@@ -182,25 +320,24 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
         val keepId = _activeTabId.value
         val toClose = _tabs.value.filter { it.id != keepId }
         toClose.forEach { tab ->
-            webViews.remove(tab.id)?.apply {
-                stopLoading()
-                destroy()
-            }
-            mediaDetector.clearTab(tab.id)
+            destroyTabResources(tab.id)
+            tabVisitHistory.removeAll { it == tab.id }
         }
         val kept = _tabs.value.firstOrNull { it.id == keepId } ?: return
         _tabs.value = listOf(kept)
+        recordTabActivation(keepId)
         persistTabSessionAsync()
     }
 
     fun closeAllTabs() {
-        webViews.values.forEach { wv ->
-            runCatching {
-                wv.stopLoading()
-                wv.destroy()
-            }
-        }
+        val allIds = _tabs.value.map { it.id }
+        allIds.forEach(::destroyTabResources)
+        webViews.values.forEach(::safelyDestroyWebView)
         webViews.clear()
+        webViewLruOrder.clear()
+        savedWebViewStates.clear()
+        tabVisitHistory.clear()
+        _tabLoadProgress.value = emptyMap()
         mediaDetector.clearAllHistory()
         val fresh = BrowserTabState(
             url = settings.value.homepageUrl,
@@ -210,33 +347,69 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
         )
         _tabs.value = listOf(fresh)
         _activeTabId.value = fresh.id
+        recordTabActivation(fresh.id)
         persistTabSessionAsync()
     }
 
     fun closeAllTabsAndExit(onExit: () -> Unit) {
-        webViews.values.forEach { wv ->
-            runCatching {
-                wv.stopLoading()
-                wv.destroy()
-            }
-        }
-        webViews.clear()
-        mediaDetector.clearAllHistory()
+        closeAllTabs()
         runCatching { tabSessionFile.delete() }
-        val fresh = BrowserTabState(
-            url = settings.value.homepageUrl,
-            isDesktopMode = settings.value.defaultDesktopMode,
-            isPrivate = settings.value.privateBrowsingDefault,
-            urlStack = listOf(settings.value.homepageUrl)
-        )
-        _tabs.value = listOf(fresh)
-        _activeTabId.value = fresh.id
         onExit()
     }
 
     fun rememberTabsAndExit(onExit: () -> Unit) {
         saveTabSessionNow()
         onExit()
+    }
+
+    /**
+     * Centralized browser Back navigation decision following the required priority:
+     * 1. Active WebView history back.
+     * 2. Close current tab & switch to most recently visited remaining tab.
+     * 3. On the final remaining tab, apply [BackButtonBehavior].
+     */
+    fun handleBackNavigation(canWebViewGoBackOverride: Boolean? = null): BrowserBackAction {
+        val active = activeTab()
+        val wv = webViews[active.id]
+        val canGoBack = canWebViewGoBackOverride ?: ((wv?.canGoBack() == true) || active.canGoBack)
+
+        if (canGoBack) {
+            wv?.goBack()
+            return BrowserBackAction.WebViewGoBack
+        }
+
+        if (_tabs.value.size > 1) {
+            val closedId = active.id
+            closeTab(closedId)
+            return BrowserBackAction.ClosedTabAndActivatedPrevious(
+                closedTabId = closedId,
+                activatedTabId = _activeTabId.value
+            )
+        }
+
+        val currentSettings = settings.value
+        return when (currentSettings.backButtonBehavior) {
+            BackButtonBehavior.PREVIOUS_TAB_THEN_EXIT -> {
+                if (currentSettings.rememberTabsOnExit) {
+                    saveTabSessionNow()
+                }
+                BrowserBackAction.ExitApp
+            }
+            BackButtonBehavior.PREVIOUS_TAB_THEN_HOME -> {
+                val homeUrl = normalizeUrlOrSearch(currentSettings.homepageUrl)
+                val currentUrl = active.url.trimEnd('/')
+                val normalizedHome = homeUrl.trimEnd('/')
+                if (!currentUrl.equals(normalizedHome, ignoreCase = true)) {
+                    openUrlInActiveOrNewTab(homeUrl)
+                    BrowserBackAction.NavigateHome
+                } else {
+                    BrowserBackAction.AskBeforeExit
+                }
+            }
+            BackButtonBehavior.ASK_BEFORE_EXIT -> {
+                BrowserBackAction.AskBeforeExit
+            }
+        }
     }
 
     fun reloadAllTabs() {
@@ -298,9 +471,28 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
     }
 
     fun updateTab(tabId: String, transform: (BrowserTabState) -> BrowserTabState) {
-        _tabs.value = _tabs.value.map { tab ->
-            if (tab.id == tabId) transform(tab) else tab
+        val current = _tabs.value
+        var changed = false
+        val updated = current.map { tab ->
+            if (tab.id == tabId) {
+                val next = transform(tab)
+                if (next != tab) changed = true
+                next
+            } else {
+                tab
+            }
         }
+        if (changed) {
+            _tabs.value = updated
+        }
+    }
+
+    fun updateTabProgress(tabId: String, progress: Int, isLoading: Boolean) {
+        val clamped = progress.coerceIn(0, 100)
+        val prev = _tabLoadProgress.value[tabId]
+        val next = TabLoadProgress(isLoading = isLoading, progress = clamped)
+        if (prev == next) return
+        _tabLoadProgress.value = _tabLoadProgress.value + (tabId to next)
     }
 
     fun incrementBlockedCount(tabId: String) {
@@ -358,7 +550,17 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
         webView.settings.loadWithOverviewMode = desktop
     }
 
-    fun scanDomMediaResources(tabId: String) {
+    fun scanDomMediaResources(tabId: String, immediate: Boolean = false) {
+        if (!settings.value.videoDetectionEnabled) return
+        domScanDebounceJobs.remove(tabId)?.cancel()
+        val job = viewModelScope.launch {
+            if (!immediate) delay(280L)
+            executeDomScanNow(tabId)
+        }
+        domScanDebounceJobs[tabId] = job
+    }
+
+    private fun executeDomScanNow(tabId: String) {
         val wv = webViews[tabId] ?: return
         val tab = _tabs.value.firstOrNull { it.id == tabId } ?: return
         val js = """
@@ -462,6 +664,7 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
     fun enqueueDetectedMedia(
         media: DetectedBrowserMedia,
         convertTsToMp4Aac: Boolean = settings.value.convertTsToMp4AacDefault,
+        isHiddenVault: Boolean = false,
         onDone: (wasRefresh: Boolean) -> Unit = {}
     ) {
         viewModelScope.launch {
@@ -490,6 +693,7 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
                     resolution = media.resolution,
                     durationMs = media.durationMs,
                     audioTrackUrl = media.audioTrackUrl,
+                    isHiddenVault = isHiddenVault,
                     convertTsToMp4Aac = convertTsToMp4Aac,
                     sourcePageUrl = media.pageUrl,
                     refererUrl = media.pageUrl.takeIf { it.isNotBlank() },
@@ -598,13 +802,17 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
                         title = saved.title.ifBlank { saved.url },
                         url = saved.url,
                         isPrivate = false,
-                        isLoaded = isActive, // Lazy tab restoration!
+                        isLoaded = isActive,
                         urlStack = saved.urlStack.ifEmpty { listOf(saved.url) }
                     )
                 }
                 _tabs.value = restored
-                _activeTabId.value = restored.firstOrNull { it.id == snapshot.activeTabId }?.id
+                val restoredActiveId = restored.firstOrNull { it.id == snapshot.activeTabId }?.id
                     ?: restored.first().id
+                _activeTabId.value = restoredActiveId
+                tabVisitHistory.clear()
+                restored.filter { it.id != restoredActiveId }.forEach { tabVisitHistory.add(it.id) }
+                tabVisitHistory.add(restoredActiveId)
             }
         }
     }
@@ -647,9 +855,15 @@ class BrowserViewModel(val container: AppContainer) : ViewModel() {
         if (settings.value.rememberTabsOnExit) {
             saveTabSessionNow()
         }
-        webViews.values.forEach { runCatching { it.destroy() } }
+        webViews.values.forEach(::safelyDestroyWebView)
         webViews.clear()
+        webViewLruOrder.clear()
+        savedWebViewStates.clear()
         super.onCleared()
+    }
+
+    companion object {
+        const val MAX_ALIVE_WEBVIEWS = 4
     }
 
     class Factory(private val container: AppContainer) : ViewModelProvider.Factory {

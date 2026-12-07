@@ -9,7 +9,6 @@ import android.webkit.CookieManager
 import android.webkit.WebSettings
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,9 +44,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -88,8 +87,10 @@ import androidx.media3.ui.PlayerView
 import com.example.download.DownloadEngine
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ErrorRed
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
+import com.example.ui.theme.ScrimOverlayColor
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.UdmBgMain
@@ -137,7 +138,7 @@ private fun inferMedia3MimeType(url: String, declaredMime: String?): String? {
         cleanUrl.endsWith(".mp3") || mime == "audio/mpeg" -> MimeTypes.AUDIO_MPEG
         cleanUrl.endsWith(".m4a") || cleanUrl.endsWith(".aac") || mime == "audio/aac" || mime == "audio/mp4" -> MimeTypes.AUDIO_MP4
         cleanUrl.endsWith(".ogg") || cleanUrl.endsWith(".oga") || mime == "audio/ogg" -> MimeTypes.AUDIO_OGG
-        cleanUrl.endsWith(".mkv") -> MimeTypes.VIDEO_MATROSKA
+        cleanUrl.endsWith(".mkv") -> "video/x-matroska"
         else -> null
     }
 }
@@ -407,11 +408,11 @@ fun UdmMediaPlayerDialog(
                 }
             }
         } else {
-            // Inline AMOLED Modal Player Card
+            // Inline Modal Player Card
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.78f))
+                    .background(ScrimOverlayColor)
                     .statusBarsPadding()
                     .navigationBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 20.dp),
@@ -419,8 +420,7 @@ fun UdmMediaPlayerDialog(
             ) {
                 Surface(
                     color = UdmSurfaceRaised,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, HairlineBorder),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .fillMaxWidth(0.96f)
                         .widthIn(max = 560.dp)
@@ -490,7 +490,7 @@ fun UdmMediaPlayerDialog(
                             }
                         }
 
-                        HorizontalDivider(color = HairlineBorder)
+                        HorizontalDivider(color = SubtleDivider)
 
                         // Video / Audio Viewport
                         Box(
@@ -559,7 +559,7 @@ fun UdmMediaPlayerDialog(
                             }
                         }
 
-                        HorizontalDivider(color = HairlineBorder)
+                        HorizontalDivider(color = SubtleDivider)
 
                         // Bottom action footer
                         Row(
@@ -571,10 +571,8 @@ fun UdmMediaPlayerDialog(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             if (!audioOnly) {
-                                OutlinedButton(
+                                TextButton(
                                     onClick = { isFullscreenLandscape = true },
-                                    border = BorderStroke(1.dp, HairlineBorder),
-                                    shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                                 ) {
                                     Icon(Icons.Outlined.Fullscreen, null, tint = ElectricBlue, modifier = Modifier.size(18.dp))
@@ -594,7 +592,7 @@ fun UdmMediaPlayerDialog(
                                         },
                                         colors = ButtonDefaults.buttonColors(
                                             containerColor = ElectricBlue,
-                                            contentColor = Color.White
+                                            contentColor = OnAccent
                                         ),
                                         shape = RoundedCornerShape(8.dp),
                                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
@@ -604,10 +602,8 @@ fun UdmMediaPlayerDialog(
                                         Text("Download", fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                OutlinedButton(
+                                TextButton(
                                     onClick = handleClose,
-                                    border = BorderStroke(1.dp, HairlineBorder),
-                                    shape = RoundedCornerShape(8.dp),
                                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                                 ) {
                                     Text("Close", color = TextPrimary)
@@ -629,9 +625,8 @@ private fun PlayerErrorOverlay(
     modifier: Modifier = Modifier
 ) {
     Surface(
-        color = UdmSurfaceElevated.copy(alpha = 0.94f),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, HairlineBorder),
+        color = UdmSurfaceElevated,
+        shape = RoundedCornerShape(8.dp),
         modifier = modifier.widthIn(max = 360.dp)
     ) {
         Column(
@@ -648,9 +643,8 @@ private fun PlayerErrorOverlay(
                 overflow = TextOverflow.Ellipsis
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
+                TextButton(
                     onClick = onRetry,
-                    border = BorderStroke(1.dp, ElectricBlue),
                     shape = RoundedCornerShape(8.dp)
                 ) {
                     Icon(Icons.Outlined.Refresh, null, tint = ElectricBlue, modifier = Modifier.size(16.dp))
@@ -660,7 +654,7 @@ private fun PlayerErrorOverlay(
                 if (onExternalOpen != null) {
                     Button(
                         onClick = onExternalOpen,
-                        colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue, contentColor = Color.White),
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricBlue, contentColor = OnAccent),
                         shape = RoundedCornerShape(8.dp)
                     ) {
                         Text("Open Externally")

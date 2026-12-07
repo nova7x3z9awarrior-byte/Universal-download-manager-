@@ -199,11 +199,48 @@ enum class MediaDetectionFilter(val label: String) {
 }
 
 enum class MediaSortMode(val label: String) {
+    SIZE_DESC("Size: Largest First"),
+    SIZE_ASC("Size: Smallest First"),
     DEFAULT("Detected Order"),
     FILENAME("Filename"),
     TYPE("Type"),
-    SIZE("Size"),
     RESOLUTION("Resolution")
+}
+
+enum class BackButtonBehavior(val label: String, val description: String) {
+    PREVIOUS_TAB_THEN_EXIT(
+        "Navigate Back → Previous Tab → Exit",
+        "Navigates page history, switches to the previous tab, then exits on the final tab."
+    ),
+    PREVIOUS_TAB_THEN_HOME(
+        "Navigate Back → Previous Tab → Browser Home",
+        "Navigates page history, switches to the previous tab, then opens Homepage on the final tab."
+    ),
+    ASK_BEFORE_EXIT(
+        "Navigate Back → Ask Before Exit",
+        "Navigates page history, switches to the previous tab, then asks before exiting."
+    )
+}
+
+enum class ThemeMode(val label: String) {
+    LIGHT("Light"),
+    DARK("Dark"),
+    SYSTEM("System Default")
+}
+
+enum class AccentColorOption(
+    val label: String,
+    val primaryHex: Long,
+    val pressedHex: Long,
+    val lightContainerHex: Long,
+    val darkContainerHex: Long
+) {
+    BLUE("Electric Blue", 0xFF2196F3, 0xFF1976D2, 0xFFE3F2FD, 0xFF0B2239),
+    TEAL("Teal", 0xFF009688, 0xFF00796B, 0xFFE0F2F1, 0xFF0A2926),
+    EMERALD("Emerald", 0xFF10B981, 0xFF059669, 0xFFD1FAE5, 0xFF08291E),
+    INDIGO("Indigo", 0xFF3F51B5, 0xFF303F9F, 0xFFE8EAF6, 0xFF12183B),
+    ORANGE("Amber Orange", 0xFFF57C00, 0xFFE65100, 0xFFFFF3E0, 0xFF331C06),
+    CRIMSON("Crimson", 0xFFE53935, 0xFFC62828, 0xFFFFEBEE, 0xFF331012)
 }
 
 data class HlsVariantInfo(

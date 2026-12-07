@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -37,7 +36,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,7 +46,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -57,12 +54,13 @@ import com.example.files.FilePropertiesDetail
 import com.example.ui.player.UdmMediaPlayerDialog
 import com.example.ui.player.isPlayableMediaFile
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.EmbossedBorder
-import com.example.ui.theme.EmbossedDivider
+import com.example.ui.theme.CharcoalElevated
 import com.example.ui.theme.EmbossedRaised
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
 import com.example.ui.theme.SecondaryBackground
+import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TextTertiary
@@ -113,7 +111,7 @@ fun FilePropertiesSheetContent(
             }
         }
 
-        HorizontalDivider(color = EmbossedDivider, modifier = Modifier.padding(vertical = 8.dp))
+        HorizontalDivider(color = SubtleDivider, modifier = Modifier.padding(vertical = 8.dp))
 
         Column(
             modifier = Modifier
@@ -178,7 +176,7 @@ fun FilePropertiesSheetContent(
         }
 
         Spacer(Modifier.height(14.dp))
-        HorizontalDivider(color = EmbossedDivider)
+        HorizontalDivider(color = SubtleDivider)
         Spacer(Modifier.height(12.dp))
 
         Row(
@@ -200,8 +198,8 @@ fun FilePropertiesSheetContent(
                         }
                     }
                 },
-                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black),
-                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.weight(1f).height(46.dp)
             ) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
@@ -209,7 +207,7 @@ fun FilePropertiesSheetContent(
                 Text("Open")
             }
 
-            OutlinedButton(
+            Button(
                 onClick = {
                     val file = File(item.path)
                     if (file.exists()) {
@@ -217,8 +215,8 @@ fun FilePropertiesSheetContent(
                         context.startActivity(Intent.createChooser(shareIntent, "Share ${item.name}"))
                     }
                 },
-                border = BorderStroke(1.dp, EmbossedBorder),
-                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = CharcoalElevated, contentColor = TextPrimary),
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.weight(1f).height(46.dp)
             ) {
                 Icon(Icons.Outlined.Share, null, Modifier.size(18.dp), tint = TextPrimary)
@@ -296,7 +294,7 @@ fun FilePropertiesSheetContent(
                             showRenameDialog = false
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent)
                 ) {
                     Text("Save")
                 }
@@ -337,7 +335,7 @@ fun FilePropertiesSheetContent(
                             showFolderAction = null
                         }
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = Color.Black)
+                    colors = ButtonDefaults.buttonColors(containerColor = AmberPrimary, contentColor = OnAccent)
                 ) {
                     Text(if (action == "move") "Move" else "Copy")
                 }

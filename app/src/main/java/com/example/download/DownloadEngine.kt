@@ -31,13 +31,19 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -108,6 +114,16 @@ data class TaskSettingsUpdate(
     val convertTsToMp4Aac: Boolean
 )
 
+data class DownloadLiveProgress(
+    val taskId: String,
+    val downloadedBytes: Long,
+    val totalBytes: Long,
+    val speedBytesPerSec: Long,
+    val etaSeconds: Long,
+    val status: DownloadStatus,
+    val updatedAt: Long = System.currentTimeMillis()
+)
+
 class DownloadEngine(
     private val context: Context,
     private val taskDao: DownloadTaskDao,
@@ -124,6 +140,10 @@ class DownloadEngine(
     private val connectivityManager =
         context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
 
+    private val _liveProgress = MutableStateFlow<Map<String, DownloadLiveProgress>>(emptyMap())
+    val liveProgress: StateFlow<Map<String, DownloadLiveProgress>> = _liveProgress.asStateFlow()
+    private val lastDbPersistMap = ConcurrentHashMap<String, Pair<Long, Long>>()
+
     init {
         registerNetworkRecoveryCallback()
     }
@@ -133,6 +153,66 @@ class DownloadEngine(
     fun observeTask(taskId: String): Flow<DownloadTaskEntity?> = taskDao.observeById(taskId)
 
     fun observeHistory(): Flow<List<DownloadHistoryEntity>> = historyDao.observeAll()
+
+    internal suspend fun reportProgress(
+        taskId: String,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        speedBytesPerSec: Long,
+        etaSeconds: Long,
+        status: DownloadStatus = DownloadStatus.DOWNLOADING,
+        forcePersist: Boolean = false
+    ) {
+        val now = System.currentTimeMillis()
+        val entry = DownloadLiveProgress(
+            taskId = taskId,
+            downloadedBytes = downloadedBytes,
+            totalBytes = totalBytes,
+            speedBytesPerSec = speedBytesPerSec,
+            etaSeconds = etaSeconds,
+            status = status,
+            updatedAt = now
+        )
+        _liveProgress.update { current ->
+            val existing = current[taskId]
+            if (existing == entry) current else current + (taskId to entry)
+        }
+
+        val lastPersist = lastDbPersistMap[taskId]
+        val elapsedMs = if (lastPersist != null) now - lastPersist.first else Long.MAX_VALUE
+        val pctDelta = if (lastPersist != null && totalBytes > 0L) {
+            (kotlin.math.abs(downloadedBytes - lastPersist.second) * 100L) / totalBytes
+        } else 0L
+
+        if (forcePersist ||
+            lastPersist == null ||
+            elapsedMs >= DB_PROGRESS_PERSIST_INTERVAL_MS ||
+            pctDelta >= DB_PROGRESS_PERSIST_PERCENT
+        ) {
+            lastDbPersistMap[taskId] = now to downloadedBytes
+            taskDao.updateProgress(taskId, downloadedBytes, totalBytes, speedBytesPerSec, etaSeconds, now)
+        }
+    }
+
+    private suspend fun flushLiveProgressToDb(taskId: String) {
+        val live = _liveProgress.value[taskId] ?: return
+        lastDbPersistMap[taskId] = live.updatedAt to live.downloadedBytes
+        taskDao.updateProgress(
+            id = taskId,
+            downloaded = live.downloadedBytes,
+            total = live.totalBytes,
+            speed = 0L,
+            eta = -1L,
+            updatedAt = System.currentTimeMillis()
+        )
+    }
+
+    private fun clearLiveProgress(taskId: String) {
+        lastDbPersistMap.remove(taskId)
+        _liveProgress.update { current ->
+            if (current.containsKey(taskId)) current - taskId else current
+        }
+    }
 
     fun getDownloadsDirectory(): File {
         val dir = context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
@@ -231,6 +311,8 @@ class DownloadEngine(
 
     suspend fun pause(taskId: String) {
         activeJobs.remove(taskId)?.cancel()
+        flushLiveProgressToDb(taskId)
+        clearLiveProgress(taskId)
         val task = taskDao.getById(taskId) ?: return
         if (task.status == DownloadStatus.DOWNLOADING ||
             task.status == DownloadStatus.QUEUED ||
@@ -245,6 +327,8 @@ class DownloadEngine(
         val tasks = taskDao.getRecoverableTasks()
         tasks.forEach { task ->
             activeJobs.remove(task.id)?.cancel()
+            flushLiveProgressToDb(task.id)
+            clearLiveProgress(task.id)
             taskDao.updateStatus(task.id, DownloadStatus.PAUSED)
         }
     }
@@ -624,6 +708,7 @@ class DownloadEngine(
 
     suspend fun cancel(taskId: String) {
         activeJobs.remove(taskId)?.cancel()
+        clearLiveProgress(taskId)
         val task = taskDao.getById(taskId) ?: return
         cleanupTempFiles(task)
         segmentDao.deleteForTask(taskId)
@@ -663,6 +748,7 @@ class DownloadEngine(
 
     suspend fun deleteTask(taskId: String, deleteFile: Boolean) {
         activeJobs.remove(taskId)?.cancel()
+        clearLiveProgress(taskId)
         val task = taskDao.getById(taskId)
         if (task != null) {
             cleanupTempFiles(task)
@@ -927,6 +1013,7 @@ class DownloadEngine(
             )
             if (updatedTask != null) {
                 taskDao.upsert(updatedTask)
+                clearLiveProgress(taskId)
                 historyDao.insert(
                     DownloadHistoryEntity(
                         taskId = updatedTask.id,
@@ -951,8 +1038,14 @@ class DownloadEngine(
                 }
             }
         } catch (ce: kotlinx.coroutines.CancellationException) {
+            withContext(NonCancellable) {
+                flushLiveProgressToDb(taskId)
+                clearLiveProgress(taskId)
+            }
             throw ce
         } catch (e: Exception) {
+            flushLiveProgressToDb(taskId)
+            clearLiveProgress(taskId)
             val latest = taskDao.getById(taskId)
             if (latest != null && latest.status != DownloadStatus.PAUSED && latest.status != DownloadStatus.CANCELED) {
                 val errMsg = e.message ?: "Download failed."
@@ -986,6 +1079,7 @@ class DownloadEngine(
                 }
             }
         } finally {
+            clearLiveProgress(taskId)
             activeJobs.remove(taskId)
             engineScope.launch { scheduleNext() }
         }
@@ -1060,9 +1154,17 @@ class DownloadEngine(
             val avgPerSeg = downloadedBytesTotal / (idx + 1)
             val estTotal = avgPerSeg * totalSegments
             val eta = if (speed > 0) ((estTotal - downloadedBytesTotal).coerceAtLeast(0L) / speed) else -1L
-            taskDao.updateProgress(task.id, downloadedBytesTotal, estTotal, speed, eta)
+            reportProgress(
+                taskId = task.id,
+                downloadedBytes = downloadedBytesTotal,
+                totalBytes = estTotal,
+                speedBytesPerSec = speed,
+                etaSeconds = eta,
+                status = DownloadStatus.DOWNLOADING
+            )
         }
 
+        reportProgress(task.id, downloadedBytesTotal, downloadedBytesTotal, 0L, 0L, DownloadStatus.PROCESSING, forcePersist = true)
         taskDao.updateStatus(task.id, DownloadStatus.PROCESSING)
         val mp4Target = if (desiredDestFile.extension.equals("mp4", true)) {
             desiredDestFile
@@ -1175,7 +1277,14 @@ class DownloadEngine(
                     downloadSimpleToFile(u, tmp, task.basicAuthHeader, task.refererUrl, task.customHeadersJson, client, settings.speedLimitKbps)
                     FileInputStream(tmp).use { it.copyTo(out) }
                     runCatching { tmp.delete() }
-                    taskDao.updateProgress(task.id, videoOut.length(), -1L, 0L, -1L)
+                    reportProgress(
+                        taskId = task.id,
+                        downloadedBytes = videoOut.length(),
+                        totalBytes = -1L,
+                        speedBytesPerSec = 0L,
+                        etaSeconds = -1L,
+                        status = DownloadStatus.DOWNLOADING
+                    )
                 }
                 out.flush()
             }
@@ -1232,7 +1341,7 @@ class DownloadEngine(
     ) {
         val existingBytes = if (supportsRange && destFile.exists()) destFile.length() else 0L
         if (task.totalBytes > 0 && existingBytes == task.totalBytes) {
-            taskDao.updateProgress(task.id, existingBytes, task.totalBytes, 0L, 0L)
+            reportProgress(task.id, existingBytes, task.totalBytes, 0L, 0L, DownloadStatus.DOWNLOADING, forcePersist = true)
             return
         }
 
@@ -1295,13 +1404,13 @@ class DownloadEngine(
 
                             val now = System.currentTimeMillis()
                             val elapsed = now - lastTickTime
-                            if (elapsed >= 400L) {
+                            if (elapsed >= UI_PROGRESS_TICK_MS) {
                                 val deltaBytes = written - lastTickBytes
                                 val speed = (deltaBytes * 1000L) / elapsed.coerceAtLeast(1L)
                                 val eta = if (expectedTotal > 0 && speed > 0) {
                                     (expectedTotal - written).coerceAtLeast(0L) / speed
                                 } else -1L
-                                taskDao.updateProgress(task.id, written, expectedTotal, speed, eta, now)
+                                reportProgress(task.id, written, expectedTotal, speed, eta, DownloadStatus.DOWNLOADING)
                                 lastTickTime = now
                                 lastTickBytes = written
                             }
@@ -1310,7 +1419,7 @@ class DownloadEngine(
                     }
                 }
             }
-            taskDao.updateProgress(task.id, written, expectedTotal.coerceAtLeast(written), 0L, 0L)
+            reportProgress(task.id, written, expectedTotal.coerceAtLeast(written), 0L, 0L, DownloadStatus.DOWNLOADING, forcePersist = true)
         }
     }
 
@@ -1351,13 +1460,13 @@ class DownloadEngine(
             var lastTime = System.currentTimeMillis()
             var lastBytes = totalWritten.get()
             while (true) {
-                delay(450L)
+                delay(UI_PROGRESS_TICK_MS)
                 val now = System.currentTimeMillis()
                 val current = totalWritten.get()
                 val elapsed = (now - lastTime).coerceAtLeast(1L)
                 val speed = ((current - lastBytes).coerceAtLeast(0L) * 1000L) / elapsed
                 val eta = if (speed > 0) (totalBytes - current).coerceAtLeast(0L) / speed else -1L
-                taskDao.updateProgress(task.id, current, totalBytes, speed, eta, now)
+                reportProgress(task.id, current, totalBytes, speed, eta, DownloadStatus.DOWNLOADING)
                 lastTime = now
                 lastBytes = current
             }
@@ -1402,35 +1511,40 @@ class DownloadEngine(
                                 var sinceDbUpdate = 0L
                                 var winStart = System.currentTimeMillis()
                                 var winBytes = 0L
-                                while (true) {
-                                    ensureActive()
-                                    val r = input.read(buf)
-                                    if (r == -1) break
-                                    raf.write(buf, 0, r)
-                                    segBytes += r
-                                    sinceDbUpdate += r
-                                    totalWritten.addAndGet(r.toLong())
+                                try {
+                                    while (true) {
+                                        ensureActive()
+                                        val r = input.read(buf)
+                                        if (r == -1) break
+                                        raf.write(buf, 0, r)
+                                        segBytes += r
+                                        sinceDbUpdate += r
+                                        totalWritten.addAndGet(r.toLong())
 
-                                    if (perSegmentLimitKbps > 0) {
-                                        winBytes += r
-                                        val nowT = System.currentTimeMillis()
-                                        val expectedMs = (winBytes * 1000L) / (perSegmentLimitKbps * 1024L)
-                                        val actualMs = nowT - winStart
-                                        if (expectedMs > actualMs) {
-                                            delay((expectedMs - actualMs).coerceAtMost(500L))
+                                        if (perSegmentLimitKbps > 0) {
+                                            winBytes += r
+                                            val nowT = System.currentTimeMillis()
+                                            val expectedMs = (winBytes * 1000L) / (perSegmentLimitKbps * 1024L)
+                                            val actualMs = nowT - winStart
+                                            if (expectedMs > actualMs) {
+                                                delay((expectedMs - actualMs).coerceAtMost(500L))
+                                            }
+                                            if (nowT - winStart >= 1000L) {
+                                                winStart = System.currentTimeMillis()
+                                                winBytes = 0L
+                                            }
                                         }
-                                        if (nowT - winStart >= 1000L) {
-                                            winStart = System.currentTimeMillis()
-                                            winBytes = 0L
+
+                                        if (sinceDbUpdate >= SEGMENT_DB_FLUSH_BYTES) {
+                                            segmentDao.updateSegmentProgress(segment.id, segBytes, false)
+                                            sinceDbUpdate = 0L
                                         }
                                     }
-
-                                    if (sinceDbUpdate >= 256 * 1024) {
-                                        segmentDao.updateSegmentProgress(segment.id, segBytes, false)
-                                        sinceDbUpdate = 0L
+                                } finally {
+                                    withContext(NonCancellable) {
+                                        segmentDao.updateSegmentProgress(segment.id, segBytes, segBytes >= expectedSegLen)
                                     }
                                 }
-                                segmentDao.updateSegmentProgress(segment.id, segBytes, segBytes >= expectedSegLen)
                             }
                         }
                     }
@@ -1459,7 +1573,7 @@ class DownloadEngine(
             out.flush()
         }
         segmentDao.deleteForTask(task.id)
-        taskDao.updateProgress(task.id, totalBytes, totalBytes, 0L, 0L)
+        reportProgress(task.id, totalBytes, totalBytes, 0L, 0L, DownloadStatus.DOWNLOADING, forcePersist = true)
     }
 
     private suspend fun downloadSimpleToFile(
@@ -1712,6 +1826,10 @@ class DownloadEngine(
 
     companion object {
         private const val MIN_PARALLEL_BYTES = 4L * 1024L * 1024L
+        const val UI_PROGRESS_TICK_MS = 450L
+        const val DB_PROGRESS_PERSIST_INTERVAL_MS = 2500L
+        const val DB_PROGRESS_PERSIST_PERCENT = 5L
+        private const val SEGMENT_DB_FLUSH_BYTES = 1024L * 1024L
 
         fun isPartialCompatible(
             existingETag: String?,

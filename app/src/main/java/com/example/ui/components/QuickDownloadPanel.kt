@@ -1,9 +1,7 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,11 +35,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -62,13 +60,12 @@ import com.example.domain.model.MediaInfo
 import com.example.domain.model.SubtitleOption
 import com.example.ui.theme.AmberContainer
 import com.example.ui.theme.AmberPrimary
-import com.example.ui.theme.AmoledBlack
 import com.example.ui.theme.CharcoalElevated
 import com.example.ui.theme.ErrorContainer
 import com.example.ui.theme.ErrorRed
 import com.example.ui.theme.GraphiteSurface
-import com.example.ui.theme.HairlineBorder
 import com.example.ui.theme.MonoLabelStyle
+import com.example.ui.theme.OnAccent
 import com.example.ui.theme.SubtleDivider
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -170,9 +167,8 @@ fun QuickDownloadPanelContent(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        OutlinedButton(
+                        TextButton(
                             onClick = onRetry,
-                            border = BorderStroke(1.dp, HairlineBorder),
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Retry", color = TextPrimary)
@@ -182,7 +178,7 @@ fun QuickDownloadPanelContent(
                                 onClick = { onOpenInBrowser(state.url) },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = AmberPrimary,
-                                    contentColor = AmoledBlack
+                                    contentColor = OnAccent
                                 ),
                                 modifier = Modifier.weight(1f)
                             ) {
@@ -215,9 +211,8 @@ fun QuickDownloadPanelContent(
                     Box(
                         modifier = Modifier
                             .size(64.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(CharcoalElevated)
-                            .border(1.dp, HairlineBorder, RoundedCornerShape(10.dp)),
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(CharcoalElevated),
                         contentAlignment = Alignment.Center
                     ) {
                         if (!info.thumbnailUrl.isNullOrBlank()) {
@@ -281,8 +276,7 @@ fun QuickDownloadPanelContent(
                 if (!info.isAvailable || info.formats.isEmpty()) {
                     Surface(
                         color = ErrorContainer,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, ErrorRed.copy(alpha = 0.35f)),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 10.dp)
@@ -299,7 +293,7 @@ fun QuickDownloadPanelContent(
                             onClick = { onOpenInBrowser(info.sourceUrl) },
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = AmberPrimary,
-                                contentColor = AmoledBlack
+                                contentColor = OnAccent
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -398,9 +392,9 @@ fun QuickDownloadPanelContent(
                         enabled = selectedFormat != null,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = AmberPrimary,
-                            contentColor = AmoledBlack
+                            contentColor = OnAccent
                         ),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
@@ -433,13 +427,8 @@ private fun FormatOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(if (selected) AmberContainer else CharcoalElevated)
-            .border(
-                width = 1.dp,
-                color = if (selected) AmberPrimary.copy(alpha = 0.65f) else HairlineBorder,
-                shape = RoundedCornerShape(12.dp)
-            )
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically

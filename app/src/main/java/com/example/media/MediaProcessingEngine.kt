@@ -252,7 +252,7 @@ class AndroidMediaProcessingEngine : MediaProcessingEngine {
                                 bufferInfo.offset = 0
                                 bufferInfo.size = sampleSize
                                 bufferInfo.presentationTimeUs = videoPtsOffsetUs + rawPts
-                                bufferInfo.flags = segExtractor.sampleFlags
+                                bufferInfo.flags = mapExtractorFlagsToCodecFlags(segExtractor.sampleFlags)
                                 muxer.writeSampleData(outVideoTrack, buffer, bufferInfo)
                                 segExtractor.advance()
                             }
@@ -273,7 +273,7 @@ class AndroidMediaProcessingEngine : MediaProcessingEngine {
                                 bufferInfo.offset = 0
                                 bufferInfo.size = sampleSize
                                 bufferInfo.presentationTimeUs = audioPtsOffsetUs + rawPts
-                                bufferInfo.flags = segExtractor.sampleFlags
+                                bufferInfo.flags = mapExtractorFlagsToCodecFlags(segExtractor.sampleFlags)
                                 muxer.writeSampleData(outAudioTrack, buffer, bufferInfo)
                                 segExtractor.advance()
                             }
@@ -350,10 +350,21 @@ class AndroidMediaProcessingEngine : MediaProcessingEngine {
             bufferInfo.offset = 0
             bufferInfo.size = sampleSize
             bufferInfo.presentationTimeUs = extractor.sampleTime
-            bufferInfo.flags = extractor.sampleFlags
+            bufferInfo.flags = mapExtractorFlagsToCodecFlags(extractor.sampleFlags)
 
             muxer.writeSampleData(muxerTrackIndex, buffer, bufferInfo)
             extractor.advance()
         }
+    }
+
+    private fun mapExtractorFlagsToCodecFlags(sampleFlags: Int): Int {
+        var codecFlags = 0
+        if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+            codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_KEY_FRAME
+        }
+        if ((sampleFlags and MediaExtractor.SAMPLE_FLAG_PARTIAL_FRAME) != 0) {
+            codecFlags = codecFlags or MediaCodec.BUFFER_FLAG_PARTIAL_FRAME
+        }
+        return codecFlags
     }
 }

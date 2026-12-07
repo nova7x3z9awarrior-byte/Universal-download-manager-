@@ -9,8 +9,11 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.domain.model.AccentColorOption
+import com.example.domain.model.BackButtonBehavior
 import com.example.domain.model.ScriptBlockingMode
 import com.example.domain.model.SearchEngine
+import com.example.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -42,6 +45,11 @@ data class AppSettings(
     val rememberTabsOnExit: Boolean = true,
     val popupAlertEnabled: Boolean = true,
     val menuOrderCsv: String = "",
+    val backButtonBehavior: BackButtonBehavior = BackButtonBehavior.PREVIOUS_TAB_THEN_EXIT,
+
+    // Appearance
+    val themeMode: ThemeMode = ThemeMode.LIGHT,
+    val accentColor: AccentColorOption = AccentColorOption.BLUE,
 
     // Ad Blocking
     val adBlockEnabled: Boolean = true,
@@ -100,6 +108,9 @@ class AppPreferencesRepository(private val context: Context) {
         val REMEMBER_TABS_EXIT = booleanPreferencesKey("remember_tabs_on_exit")
         val POPUP_ALERT_ENABLED = booleanPreferencesKey("popup_alert_enabled")
         val MENU_ORDER_CSV = stringPreferencesKey("browser_menu_order_csv")
+        val BACK_BUTTON_BEHAVIOR = stringPreferencesKey("back_button_behavior")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val ACCENT_COLOR = stringPreferencesKey("accent_color")
 
         val ADBLOCK_ENABLED = booleanPreferencesKey("adblock_enabled")
         val BLOCK_AD_DOMAINS = booleanPreferencesKey("block_ad_domains")
@@ -156,6 +167,15 @@ class AppPreferencesRepository(private val context: Context) {
             rememberTabsOnExit = prefs[Keys.REMEMBER_TABS_EXIT] ?: true,
             popupAlertEnabled = prefs[Keys.POPUP_ALERT_ENABLED] ?: true,
             menuOrderCsv = prefs[Keys.MENU_ORDER_CSV] ?: "",
+            backButtonBehavior = prefs[Keys.BACK_BUTTON_BEHAVIOR]?.let {
+                runCatching { BackButtonBehavior.valueOf(it) }.getOrNull()
+            } ?: BackButtonBehavior.PREVIOUS_TAB_THEN_EXIT,
+            themeMode = prefs[Keys.THEME_MODE]?.let {
+                runCatching { ThemeMode.valueOf(it) }.getOrNull()
+            } ?: ThemeMode.LIGHT,
+            accentColor = prefs[Keys.ACCENT_COLOR]?.let {
+                runCatching { AccentColorOption.valueOf(it) }.getOrNull()
+            } ?: AccentColorOption.BLUE,
 
             adBlockEnabled = prefs[Keys.ADBLOCK_ENABLED] ?: true,
             blockAdDomains = prefs[Keys.BLOCK_AD_DOMAINS] ?: true,
@@ -221,6 +241,9 @@ class AppPreferencesRepository(private val context: Context) {
             prefs[Keys.REMEMBER_TABS_EXIT] = next.rememberTabsOnExit
             prefs[Keys.POPUP_ALERT_ENABLED] = next.popupAlertEnabled
             prefs[Keys.MENU_ORDER_CSV] = next.menuOrderCsv
+            prefs[Keys.BACK_BUTTON_BEHAVIOR] = next.backButtonBehavior.name
+            prefs[Keys.THEME_MODE] = next.themeMode.name
+            prefs[Keys.ACCENT_COLOR] = next.accentColor.name
 
             prefs[Keys.ADBLOCK_ENABLED] = next.adBlockEnabled
             prefs[Keys.BLOCK_AD_DOMAINS] = next.blockAdDomains
